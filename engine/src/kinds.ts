@@ -11,7 +11,7 @@ const PROTOCOLS = new Map<string, Kind>([
   ...list("media", "Activision AmongUs Armagetron CSGO CiscoSkinny Dofus FacebookVoip Fiesta Florensia GenshinImpact GoogleHangoutDuo Guildwars H323 HalfLife2 IAX IFLIX KakaoTalk_Voice Kontiki LastFM MGCP MPEG_TS MapleStory Megaco PPStream Pandora QQLive ShoutCast SignalVoip SkypeCall Skype_Teams SnapchatCall Sopcast Starcraft TVUplayer TeamSpeak TruPhone Tuenti VHUA Warcraft3 WhatsAppCall WorldOfKungFu WorldOfWarcraft Zattoo AppleSiri NOE EGP"),
   ...list("home", "DNP3 EthernetIP IEC60870 s7comm SOMEIP NestLogSink"),
   ...list("monitoring", "CHECKMK BGP OSPF VRRP CPHA OCSP DTLS SCTP Diameter"),
-  ...list("web", "AccuWeather Aimini Alibaba Badoo Bloomberg CNN DataSaver GoogleClassroom GooglePlus IMO IRC Jabber KakaoTalk Likee OCS QQ Salesforce Sina(Weibo) SOAP Tumblr Viber Waze WeChat TooEarly"),
+  ...list("web", "AccuWeather Aimini Alibaba Badoo Bloomberg CNN DataSaver GoogleClassroom GooglePlus IMO IRC Jabber KakaoTalk Likee OCS QQ Salesforce Sina(Weibo) SOAP Tumblr Viber Waze WeChat"),
   ...list("other", "AMQP Cassandra Corba FIX FREE_64 Memcached Mining MongoDB MsSQL-TDS MySQL Nats Oracle PostgreSQL Redis SAP SMPP Z39.50 ZeroMQ Unknown"),
   ...list("names", "DNS MDNS LLMNR NetBIOS DHCP DHCPV6 DoH_DoT DNScrypt WSD SSDP LDAP Kerberos RADIUS Whois-DAS NAT-PMP"),
   ...list("mail", "SMTP SMTPS IMAP IMAPS POP3 POPS MAPI GMail Outlook ProtonMail"),

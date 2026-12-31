@@ -29,6 +29,11 @@ test("a new conversation counts from its start, an old one seen late doesn't", (
   expect(rest).toEqual([]);
 });
 
+test("what ntopng hasn't recognized yet goes by its port, and is no protocol", () => {
+  const l7 = (name: string, port: number, l4 = "TCP", bytes = 2000) => { const r = new FlowReader(); r.read([], "n", T); return r.read([flow({ bytes, first_seen: T / 1000 + 1, hash_id: `${name}${port}${l4}`, server: { ip: "203.0.113.9", port }, protocol: { l4, l7: name } })], "n", T + 5000)[0]!.protocol; };
+  expect([l7("TooEarly", 443), l7("TooEarly", 443, "UDP"), l7("Too Early", 2350), l7("Unknown", 22), l7("", 2350), l7("TLS.Amazon", 2350)]).toEqual(["TLS", "QUIC", "Unknown", "SSH", "Unknown", "TLS.Amazon"]);
+});
+
 test("an id used again is a new conversation", () => {
   const r = new FlowReader();
   r.read([flow({ bytes: 1e9 })], "n", T);

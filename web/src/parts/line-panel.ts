@@ -96,7 +96,7 @@ export function lineContent(line: Line, detail: LineDetail | undefined, scene: S
       for (const c of detail.conversations) {
         const ports = c.portA === undefined ? c.transport : c.opener === "b" ? `${c.portA} ← ${c.portB}` : c.opener === "a" ? `${c.portA} → ${c.portB}` : `${c.portA} - ${c.portB}`;
         const guess = c.opener === "b" ? c.portA : c.opener === "a" ? c.portB : c.portA !== undefined && c.portB !== undefined ? Math.min(c.portA, c.portB) : undefined, server = guess !== undefined && line.parts.some((p) => p.port === guess) ? guess : undefined; // only what the filter knows can be filtered
-        row(c.kind, c.protocol, ports, speedText(c.rateAB + c.rateBA), `${gate ? name(c.with) : `${c.transport}, for ${ago(scene.at - c.first)}`}, ${bytesText(c.bytesAB)} there, ${bytesText(c.bytesBA)} back`,
+        row(c.kind, c.protocol === "Unknown" ? "not recognized" : c.protocol, ports, speedText(c.rateAB + c.rateBA), `${gate ? name(c.with) : `${c.transport}, for ${ago(scene.at - c.first)}`}, ${bytesText(c.bytesAB)} there, ${bytesText(c.bytesBA)} back`,
           [{ x: 12, w: 144, act: () => act.filter({ protocol: c.protocol }) }, ...(server === undefined ? [] : [{ x: 158, w: 134, act: () => act.filter({ port: server }) }])]);
       }
       if (detail.total > detail.conversations.length) { y += 24; write(g, `and ${detail.total - detail.conversations.length} more, quieter ones`, 42, y, { size: 14, color: INK.dim }); }

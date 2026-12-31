@@ -1,4 +1,5 @@
 /** What ntopng 5 and later answer, turned into facts. */
+import { byPorts } from "../lib/protocols.ts";
 import { sortAddresses, toNumber } from "../../engine/src/addresses.ts";
 import type { End, HostFact, HostKind, TrafficFact } from "../../engine/src/facts.ts";
 
@@ -17,6 +18,8 @@ export function cleanName(raw: string | undefined): string | undefined {
 }
 
 const TRANSPORT: Record<string, TrafficFact["transport"]> = { TCP: "tcp", UDP: "udp", ICMP: "icmp", "IPv6-ICMP": "icmp" };
+/** "TooEarly" is ntopng's word for a conversation it has seen too few packets of, such as an idle one that only says it is still there. */
+const protocolOf = (f: Flow) => (/^(unknown|too ?early)?$/i.test(f.protocol.l7 ?? "") ? byPorts(f.protocol.l4 === "TCP" ? 6 : f.protocol.l4 === "UDP" ? 17 : 0, f.client.port, f.server.port) : f.protocol.l7);
 const end = (s: Side): End => ({ address: s.ip.toLowerCase(), ...(s.port > 0 && { port: s.port }) });
 
 /** Remembers totals, because ntopng only knows how much a conversation has carried so far. */
@@ -37,7 +40,7 @@ export class FlowReader {
       if (!amount) continue;
       const sent = (f.breakdown?.cli2srv ?? 50) / 100;
       facts.push({
-        fact: "traffic", source, at, id, from, to: at, a: end(f.client), b: end(f.server), opener: "a", protocol: f.protocol.l7 || "Unknown",
+        fact: "traffic", source, at, id, from, to: at, a: end(f.client), b: end(f.server), opener: "a", protocol: protocolOf(f),
         transport: TRANSPORT[f.protocol.l4] ?? "other", bytesAB: Math.round(amount * sent), bytesBA: Math.round(amount * (1 - sent)),
       });
     }

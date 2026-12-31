@@ -435,7 +435,7 @@ function start(): void {
 
   const speedNow = (l: Line) => (l.rateAB + l.rateBA ? speedText(l.rateAB + l.rateBA) : "quiet");
   /** The name of what a protocol carries: "TLS.Amazon" is about Amazon. */
-  const sign = (l: Line) => { const p = l.protocols[0]?.protocol.split(".") ?? [], first = p[0] ?? ""; return p[1] && /^(tls|quic|http|dns)$/i.test(first) ? p[1] : first; };
+  const sign = (l: Line) => { if (l.protocols[0]?.protocol === "Unknown") { const port = l.parts[0]?.port; return port === undefined ? "not recognized" : `port ${port}`; } const p = l.protocols[0]?.protocol.split(".") ?? [], first = p[0] ?? ""; return p[1] && /^(tls|quic|http|dns)$/i.test(first) ? p[1] : first; };
   function relabel(): void {
     const now = scene!, bad = new Set(now.troubles.flatMap((t) => t.host ?? [])), list: Label[] = [], eye = mover.pose.at;
     labeled = eye;
