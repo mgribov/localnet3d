@@ -44,6 +44,8 @@ export class Mover {
     if (down && KEYS[code]) this.flight = undefined;
     return true;
   }
+  /** Goes along with somebody, without a speed of its own. */
+  tow(pose: Pose): void { this.speed = [0, 0, 0]; this.pose = pose; }
   release(): void { this.held.clear(); }
   turnBy(dx: number, dy: number): void {
     this.flight = undefined;

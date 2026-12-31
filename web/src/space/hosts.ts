@@ -14,7 +14,7 @@ import { SHAPES, body, frame } from "./shapes.ts";
 import { SPACE, glowing } from "./stage.ts";
 
 /** Many copies of one mesh, each with a place, size and color. */
-class Swarm {
+export class Swarm {
   private matrices: number[] = [];
   private colors: number[] = [];
   private shown = "";
@@ -27,9 +27,9 @@ class Swarm {
     mesh.setEnabled(false);
   }
   begin(): void { this.matrices = []; this.colors = []; }
-  add(at: Place, scale: number | Place, [r, g, b]: Rgb, light = 1, turn = 0): void {
+  add(at: Place, scale: number | Place, [r, g, b]: Rgb, light = 1, turn = 0, tilt = 0): void {
     const s = typeof scale === "number" ? new Vector3(scale, scale, scale) : new Vector3(...scale);
-    this.matrices.push(...Matrix.Compose(s, Quaternion.RotationYawPitchRoll(turn, 0, 0), new Vector3(...at)).m);
+    this.matrices.push(...Matrix.Compose(s, Quaternion.RotationYawPitchRoll(turn, tilt, 0), new Vector3(...at)).m);
     this.colors.push(r * light, g * light, b * light, 1);
   }
   end(): void {

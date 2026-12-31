@@ -28,7 +28,9 @@ One Node program in TypeScript, without a build step for the server: Node runs t
 4. `layout.ts` gives every host a place. Hosts of one shape and group stand together, and one that was moved by hand stays there. Internet hosts are grouped by
    owner, behind the gate.
 5. `server/src/runner.ts` keeps all of it running. `web.ts` sends a whole scene to a new page, then twice a second what changed (`scene.ts`).
-6. The page draws scenes. A capture is read in the browser by the same engine, which is why it looks the same.
+6. `together.ts`, if it is turned on, passes on what pages say about where their people are ([`engine/src/people.ts`](../engine/src/people.ts)). It understands none of it. Smooth movement, one
+   moment for everybody in a recording, and all drawing happen in the page (`web/src/together.ts`).
+7. The page draws scenes. A capture is read in the browser by the same engine, which is why it looks the same.
 
 ## Rules
 
@@ -41,6 +43,7 @@ One Node program in TypeScript, without a build step for the server: Node runs t
 - **The engine has no clock.** Time is passed in, so that a recording and a test work like live.
 - **Things stay where they are,** so that people learn where to look.
 - **The page fetches nothing** from other sites, and works without the internet.
+- **Visitors** never learn each other's address, neither from the page nor from the map (`server/src/visitors.ts`).
 - **Private devices** are shown by a neutral label everywhere, except in their own panel.
 - **Damaged or hostile data** must not stop it or fill the memory: everything that can grow has a limit.
 

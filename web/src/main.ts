@@ -6,16 +6,20 @@ import type { Line, LineDetail } from "../../engine/src/lines.ts";
 import type { Host, Part } from "../../engine/src/picture.ts";
 import type { Scene } from "../../engine/src/scene.ts";
 import { aimLine, arcPoint, radiusOf } from "./arc.ts";
-import { INK, badColor, cableColor, kindColor, kindInk, spikeColor, staleColor, stateColor, stateInk, troubleInk } from "./colors.ts";
+import { INK, badColor, cableColor, personColor, personInk, kindColor, kindInk, spikeColor, staleColor, stateColor, stateInk, troubleInk } from "./colors.ts";
 import { apply, involved, isActive, only as narrow, suggest } from "./filter.ts";
 import type { Filter } from "./filter.ts";
 import { Arrangement } from "./arrange.ts";
-import { aim, approach, carry, forward, look, overview, project, rayThrough } from "./flight.ts";
+import { aim, approach, carry, forward, look, overview, project, rayThrough, turn } from "./flight.ts";
 import { LENSES, cablesOf, plugKey, plugsOf } from "./lenses.ts";
 import type { Lens, Plug } from "./lenses.ts";
 import { aged, successor, successorLine } from "./follow.ts";
 import { Joystick, pick } from "./joystick.ts";
 import type { Deed, Flips } from "./joystick.ts";
+import { Company, SharedTime, fingerprint } from "./together.ts";
+import type { Mine } from "./together.ts";
+import { PeopleBoard } from "./parts/people-board.ts";
+import { PeopleField } from "./space/people.ts";
 import { JoystickBoard } from "./parts/joystick-board.ts";
 import { Link } from "./link.ts";
 import type { Socket } from "./link.ts";
@@ -57,7 +61,7 @@ const canvas = document.querySelector<HTMLCanvasElement>("#space")!, note = docu
 function start(): void {
   const stage = createStage(canvas, !new URLSearchParams(location.search).has("plain"));
   const { camera, engine, scene: space } = stage, field = new HostField(space), labels = new Labels(stage), counter = new SceneInstrumentation(space);
-  const mover = new Mover(look([0, 45, -90], [0, 0, 0])), strip = new Strip(stage), map = new SmallMap(stage), side = new Side(stage), help = new Help(stage), tunnels = new Tunnels(stage), gate = new Gate(space), bar = new Bar(stage), swarm = new PacketSwarm(stage), log = new Log(stage), edge = new Board(stage, "edge", 1), stick = new Joystick(), stickBoard = new JoystickBoard(stage);
+  const mover = new Mover(look([0, 45, -90], [0, 0, 0])), strip = new Strip(stage), map = new SmallMap(stage), side = new Side(stage), help = new Help(stage), tunnels = new Tunnels(stage), gate = new Gate(space), bar = new Bar(stage), swarm = new PacketSwarm(stage), log = new Log(stage), edge = new Board(stage, "edge", 1), stick = new Joystick(), stickBoard = new JoystickBoard(stage), crowd = new PeopleField(space), peopleBoard = new PeopleBoard(stage);
 
   let scene: Scene | undefined, connected = false, trouble: string | undefined, dirty = false, lens: Lens = "traffic", filter: Filter = {};
   let shown: { h: Host; at: Place }[] = [], targets: { h: Host | undefined; place: Place; size: number }[] = [];
@@ -82,7 +86,7 @@ function start(): void {
   const link = new Link(() => new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live`) as unknown as Socket);
   /** Tells the server which panels are open. */
   const watch = () => { if (!recorded) link.send({ type: "watch", lines: panels.filter((p) => p.subject.type === "line").map((p) => p.subject.id) }); };
-  link.onState = (c) => { connected = c; dirty = true; if (c) { watch(); if (!recorded) for (const p of panels) link.send({ type: "links", host: p.subject.id }); } else if (live) { live = aged(live); if (!recorded) { scene = { ...live, places: arrangement.frame(present()) }; refresh(); } } if (!c && !scene) note.textContent = "No connection to localnet3d. Trying again ...";
+  link.onState = (c) => { connected = c; if (!c) company.lost(); dirty = true; if (c) { watch(); if (!recorded) for (const p of panels) link.send({ type: "links", host: p.subject.id }); } else if (live) { live = aged(live); if (!recorded) { scene = { ...live, places: arrangement.frame(present()) }; refresh(); } } if (!c && !scene) note.textContent = "No connection to localnet3d. Trying again ...";
     // After a restart, the server has forgotten this session. Then the login page is what helps.
     if (!c) checkSession(); };
   /** A recording needs no server, so it isn't thrown away for a login. */
@@ -116,12 +120,70 @@ function start(): void {
     dirty = true;
   };
 
+  // Others who look at the same network. The server only passes on what is said here.
+  const company = new Company(), shared = new SharedTime(), NAME = "localnet3d name";
+  try { company.name = localStorage.getItem(NAME) ?? ""; } catch { /* private window */ }
+  link.onPeople = (m) => { company.hear(m, present()); dirty = true; };
+  /** whom one flies along with */
+  let following: number | undefined, /** what others have in their hands: whose, and where it is drawn */ inHands = new Map<number, { host: string; at: Place; last: Place }>(), /** what one had in the own hands: it is told a little longer, so that the others know where it ended up */ putAway: { host: string; until: number } | undefined, /** who is where, to write their names anew */ company1 = "", layoutAsked = -Infinity, /** the fingerprint of the recording */ finger = "";
+  const person = (id: number) => company.others.get(id)?.person.name ?? "";
+  const rename = () => { const n = window.prompt("Your name, as the others see it", company.name); mover.release(); if (n === null) return; company.name = n.trim().slice(0, 20); try { localStorage.setItem(NAME, company.name); } catch { /* private window */ } dirty = true; };
+  const flyToPerson = (id: number) => { const o = company.near(present()).find((x) => x.id === id); if (o) flyTo(approach(mover.pose.at, o.pose.at, places(), 8), o.p.far); };
+  const follow1 = (id: number) => { if (following === id) following = undefined; else { flyToPerson(id); following = id; } dirty = true; };
+  /** Whoever steers is on their own again. */
+  const alone = () => { if (following !== undefined) { following = undefined; dirty = true; } };
+  /** "Look here": at what is pointed at, or else at the ground, or in the air ahead. */
+  const markHere = () => {
+    const line = pointed?.type === "line" ? drawn.find((d) => d.id === pointed!.id) : undefined, d = steering ? forward(mover.pose) : ray(mouse.x, mouse.y), eye = mover.pose.at, ground = d[1] < -0.02 ? (-8.5 - eye[1]) / d[1] : Infinity, t = Math.min(ground, 60);
+    company.point(pointed?.type === "host" ? scene?.places[pointed.id] ?? eye : pointed?.id === GATE ? GATE_AT : line ? arcPoint(line.from, line.to, 0.5) : (eye.map((v, i) => v + d[i]! * t) as Place), present());
+  };
+  /** Somebody put a host down. In the live view the server soon says the same. */
+  const settle = (id: number, h: { host: string; last: Place }, now: number) => { arrangement.hold(h.host, h.last); arrangement.release(h.host, recorded ? Infinity : now + 0.8); inHands.delete(id); };
+  /** Tells the others, and moves what they have moved. */
+  function meet(now: number, seconds: number): void {
+    if (company.you === undefined) { crowd.frame([], [], mover.pose.at, now); return; }
+    const inHand = drag?.host && drag.moved ? drag.host : grip?.carried ? grip.thing!.id : undefined;
+    if (inHand) putAway = { host: inHand, until: now + 0.6 }; else if (putAway && now > putAway.until) putAway = undefined;
+    const mineNow = putAway?.host, at = mineNow && scene?.places[mineNow];
+    const mine: Mine = { room: recorded && play ? `pcap ${finger || `being read by ${company.you}`}` : "", at: mover.pose.at, yaw: mover.pose.yaw, pitch: mover.pose.pitch, far, ...(selected && { sel: selected.id }), ...(at && { carry: { host: mineNow, at } }), ...(recorded && layout && { layout }) };
+    const say = company.say(mine, recorded && play && finger ? shared.present(play.player) : undefined, document.hidden, now);
+    if (say) link.send({ type: "me", ...say });
+    const near = company.near(now);
+    // The same places for everybody in a recording: if they differ, all arrange theirs by what the live side knows now.
+    if (recorded && layout && now - layoutAsked > 8 && near.some((o) => o.p.layout && o.p.layout !== layout)) { layoutAsked = now; again = true; link.send({ type: "profile" }); }
+    for (const { id, p } of near) {
+      const h = p.carry && p.carry.host !== mineNow ? scene?.hosts[p.carry.host] : undefined, held = inHands.get(id);
+      if (held && held.host !== h?.id) settle(id, held, now);
+      if (!h) continue;
+      const from = inHands.get(id)?.at ?? scene!.places[h.id] ?? p.carry!.at, next = from.map((v, i) => v + (p.carry!.at[i]! - v) * (1 - Math.exp(-18 * seconds))) as Place;
+      inHands.set(id, { host: h.id, at: next, last: bounded(p.carry!.at, beyond(h)) });
+      arrangement.hold(h.id, bounded(next, beyond(h)));
+    }
+    for (const [id, h] of inHands) if (!near.some((o) => o.id === id)) settle(id, h, now);
+    if (following !== undefined) {
+      const o = near.find((x) => x.id === following);
+      if (!o) alone();
+      else if (!mover.flying) {
+        setSide(o.p.far);
+        const f = forward(o.pose), behindThem = o.pose.at.map((v, i) => v - f[i]! * 7 + (i === 1 ? 1.8 : 0)) as Place, k = 1 - Math.exp(-6 * seconds), p = mover.pose;
+        mover.tow({ at: p.at.map((v, i) => v + (behindThem[i]! - v) * k) as Place, yaw: p.yaw + turn(p.yaw, o.pose.yaw) * k, pitch: p.pitch + (o.pose.pitch - p.pitch) * k });
+      }
+    }
+    const marks = company.marks(now), openAt = (id: string | undefined) => { const h = id ? scene?.hosts[id] : undefined, d = id && !h ? drawn.find((x) => x.id === id) : undefined; return h && scene!.places[h.id] ? { at: scene!.places[h.id]!, size: size(h) + 1.2 + 0.2 } : d ? { at: arcPoint(d.from, d.to, 0.5), size: 0.9 } : undefined; };
+    crowd.frame(near.map(({ id, p, pose }) => { const open = openAt(p.sel); return { id, pose, color: personColor(id), away: p.state === "away", ...(open && { open }) }; }), marks.map((m) => ({ ...m, color: personColor(m.id) })), mover.pose.at, now);
+    const names = JSON.stringify([near.map((o) => [o.id, o.p.name, o.p.state]), marks.map((m) => [m.id, m.at])]);
+    if (names !== company1) { company1 = names; if (scene) relabel(); }
+  }
+  // A hidden page draws nothing, and so would never say that nobody looks at it.
+  document.addEventListener("visibilitychange", () => { setTimeout(() => meet(present(), 0), 150); });
+  let layout = "", /** the live side was asked to arrange a recording anew */ again = false;
+
   // Playback
   let asking = 0;
   const waiting = new Map<number, (o: Record<string, string>) => void>();
   link.onOwners = (n, o) => waiting.get(n)?.(o);
   let profile: Profile = NOBODY, asked: ((p: Profile) => void) | undefined;
-  link.onProfile = (p) => { profile = p; asked?.(p); asked = undefined; };
+  link.onProfile = (p) => { profile = p; if (again) { again = false; play?.again(p); } asked?.(p); asked = undefined; };
   const closePanels = () => { names.clear(); selected = undefined; for (const p of panels) p.dispose(); panels = []; details.clear(); lastLines.clear(); listed = {}; };
   const EMPTY: Scene = { at: 0, hosts: {}, tunnels: {}, ports: {}, places: {}, troubles: [], layers: [], groups: [], shapes: USUAL };
   /** Between live and a recording: whatever belongs to one of them only is put away. The view stays. */
@@ -132,6 +194,7 @@ function start(): void {
     swarm.begin(); swarm.end();
     const at = scene && mover.pose;
     if (drag?.host) drag = undefined;
+    alone(); shared.forget(); shared.on = true; inHands.clear(); putAway = undefined; finger = layout = "";
     scene = undefined; arrangement = new Arrangement();
     take(to);
     if (at) mover.jump(at);
@@ -148,6 +211,8 @@ function start(): void {
   /** Stops opening a file. What was shown before goes on. */
   function stopLoading(): void { loading?.end(); loading = undefined; if (!play) bar.hide(); if (!connected) checkSession(); }
   const say = (text: string) => { message = text; bar.say(text, () => { message = ""; bar.hide(); }); };
+  /** Everybody with the same capture is in the same room. */
+  const recognize = () => { const g = play?.progress; if (!recorded || !g?.done || g.layout === undefined) return; finger = fingerprint([g.total, g.count, g.begin, g.end, ...g.histogram]); layout = g.layout; };
   function openFile(file: File): void {
     loading?.end(); // of two files, the last one counts
     loading = undefined;
@@ -156,7 +221,7 @@ function start(): void {
       loading?.end();
       const desk = new Worker(new URL("./playback/worker.ts", import.meta.url), { type: "module" }) as unknown as Desk, own: Playback = new Playback(file, p, desk, {
         scene(s, open, found, packets) {
-          if (own === loading) { play?.end(); play = own; loading = undefined; recorded = true; change(s); }
+          if (own === loading) { play?.end(); play = own; loading = undefined; recorded = true; change(s); recognize(); }
           if (own !== play) return;
           for (const id of open) { const d = found[id]; if (d) details.set(id, d); else details.delete(id); } // nothing from another moment
           listed = packets;
@@ -164,7 +229,7 @@ function start(): void {
           if (arriving && s.at === play.player.t) revisit(arriving);
         },
         failed(text) { if (own === loading) stopLoading(); else if (own === play) leave(); else return; say(text); },
-        changed() { dirty = true; },
+        changed() { dirty = true; if (own === play) recognize(); },
         owners(addresses, answer) { // in pieces, because the server takes no large messages
           const found: Record<string, string> = {}, pieces = Math.min(40, Math.ceil(addresses.length / 500));
           let left = pieces;
@@ -207,6 +272,7 @@ function start(): void {
   };
   /** Flies somewhere, and if that is on the other side, through the ring. */
   function flyTo(to: Pose, there: boolean): void {
+    alone();
     if (there !== far && !mover.flying) lastPose[far ? "there" : "here"] = mover.pose; // on the way, one is nowhere
     mover.flyTo(to, places(), { far: there, ...(there !== far && { via: GATE_AT }) });
     setSide(there);
@@ -398,6 +464,9 @@ function start(): void {
           ...(!d.still && l.rateAB + l.rateBA > 0 && { moving: () => { const t = (clock * 2.2 / length + start) % 1; return arcPoint(d.from, d.to, 0.06 + 0.88 * (toB ? t : 1 - t)); } }) });
       }
     }
+    const here = present();
+    for (const { id, p, pose } of company.near(here)) list.push({ id: `person ${id}`, text: p.state === "away" ? `${p.name}, away` : p.name, color: p.state === "away" ? INK.gray : personInk(id), at: pose.at, lift: 1.5, first: true, moving: () => company.pose(id, present())?.at ?? pose.at });
+    for (const m of company.marks(here)) list.push({ id: `mark ${m.id}`, text: m.id === company.you ? "look here" : `${person(m.id)}: look here`, color: personInk(m.id), at: m.at, lift: 2.4, first: true });
     if (targets.some((t) => !t.h)) {
       const g = lines.filter((l) => l.b === GATE), live = g.filter((l) => !l.stale), check = Object.values(now.hosts).find((h) => h.gate), hidden = now.troubles.filter((t) => t.host && t.host !== check?.id && beyond(now.hosts[t.host]) !== far);
       const speed = live.length ? `, ${speedText(live.reduce((n, l) => n + l.rateAB + l.rateBA, 0))}` : g.length ? ", old" : "", more = hidden.length ? `, ${hidden.length} problem${hidden.length > 1 ? "s" : ""} there` : "";
@@ -410,7 +479,7 @@ function start(): void {
   }
 
   // Pointing. Everything goes through a ray, so that a VR controller can take the mouse's place.
-  const over = (x: number, y: number): Board | undefined => [help.board, stickBoard.board, search.board, ...panels.map((p) => p.board).reverse(), bar.board, strip.board, map.board, side.board, log.board, help.hint].find((b) => b.covers(x, y));
+  const over = (x: number, y: number): Board | undefined => [help.board, stickBoard.board, search.board, peopleBoard.board, ...panels.map((p) => p.board).reverse(), bar.board, strip.board, map.board, side.board, log.board, help.hint].find((b) => b.covers(x, y));
   const panelAt = (x: number, y: number) => { const b = over(x, y); return b && panels.find((p) => p.board === b); };
   const view = () => ({ pose: mover.pose, fov: camera.fov, width: stage.width(), height: stage.height() });
   const ray = (x: number, y: number) => rayThrough(view(), x, y);
@@ -421,6 +490,9 @@ function start(): void {
     const l = aimLine(mover.pose.at, d, drawn.filter((x) => !behind.has(x.id)));
     return l && { type: "line", id: l.line.id };
   };
+  /** Somebody's ball under the pointer. */
+  const personAt = (x: number, y: number) => aim(mover.pose.at, ray(x, y), company.near(present()).map((o) => ({ id: o.id, place: o.pose.at, size: 1.1 })), 0.012)?.id;
+  let mouse = { x: 0, y: 0 };
   let drag: { x: number; y: number; moved: boolean; panel?: Panel; time?: boolean; /** one that is being moved, and where the pointer has it */ host?: string; at?: Place } | undefined, clicked = 0;
 
   canvas.addEventListener("pointerdown", (e) => { canvas.focus();
@@ -434,15 +506,16 @@ function start(): void {
     }
     if (drag) canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener("pointermove", (e) => {
+    mouse = { x: e.offsetX, y: e.offsetY };
     if (e.movementX || e.movementY) grip = undefined, steering = 0; // the mouse points again
     if (drag?.time) { const along = bar.along(e.offsetX, e.offsetY, true); if (play && along !== undefined) play.player.jump(play.player.begin + along * (play.player.end - play.player.begin)); return; }
     if (drag) {
       const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
-      if (drag.moved || Math.hypot(dx, dy) > 5) { if (drag.panel) { drag.panel.drag(dx, dy); dirty = true; } else if (drag.host) carryOn(drag.host, e); else mover.turnBy(dx * 0.0028, dy * 0.0028); drag = { ...drag, x: e.offsetX, y: e.offsetY, moved: true }; canvas.style.cursor = "grabbing"; }
+      if (drag.moved || Math.hypot(dx, dy) > 5) { if (drag.panel) { drag.panel.drag(dx, dy); dirty = true; } else if (drag.host) carryOn(drag.host, e); else alone(), mover.turnBy(dx * 0.0028, dy * 0.0028); drag = { ...drag, x: e.offsetX, y: e.offsetY, moved: true }; canvas.style.cursor = "grabbing"; }
       return;
     }
     const board = over(e.offsetX, e.offsetY), region: Region | undefined = board?.region(e.offsetX, e.offsetY), thing = board ? undefined : thingAt(e.offsetX, e.offsetY);
-    canvas.style.cursor = region || thing ? "pointer" : "default";
+    canvas.style.cursor = region || thing || (!board && personAt(e.offsetX, e.offsetY) !== undefined) ? "pointer" : "default";
     for (const p of panels) if (p.point(board === p.board ? e.offsetX : -1, e.offsetY)) dirty = true;
     if (!same(thing, pointed)) { pointed = thing; if (scene) relabel(); }
   });
@@ -457,6 +530,8 @@ function start(): void {
     const board = over(e.offsetX, e.offsetY), region = board?.region(e.offsetX, e.offsetY);
     if (region) return region.act({ x: e.offsetX - board!.x, y: e.offsetY - board!.y });
     if (board || !was || was.panel) return;
+    const who = personAt(e.offsetX, e.offsetY);
+    if (who !== undefined) return flyToPerson(who);
     const thing = thingAt(e.offsetX, e.offsetY), cable = thing && cableEnds.get(thing.id), twice = performance.now() - clicked < 350;
     clicked = performance.now();
     const to: Subject | undefined = cable ? { type: "host", id: cable } : thing;
@@ -488,7 +563,7 @@ function start(): void {
     if (panel) { panel.wheel(e.deltaY); dirty = true; return; }
     if (log.board.covers(e.offsetX, e.offsetY)) { log.wheel(e.deltaY); dirty = true; return; }
     if (side.board.covers(e.offsetX, e.offsetY)) { side.wheel(e.deltaY); dirty = true; return; }
-    if (!over(e.offsetX, e.offsetY)) mover.push(ray(e.offsetX, e.offsetY), -Math.sign(e.deltaY) * Math.min(12, Math.abs(e.deltaY) * 0.06));
+    if (!over(e.offsetX, e.offsetY)) alone(), mover.push(ray(e.offsetX, e.offsetY), -Math.sign(e.deltaY) * Math.min(12, Math.abs(e.deltaY) * 0.06));
   }, { passive: false });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -502,7 +577,7 @@ function start(): void {
   const ahead = () => thingAt(stage.width() / 2, stage.height() / 2);
   const go = (to: Subject | undefined) => { if (to?.type === "host") visit(to.id); else if (to) visitLine(to.id); };
   const deeds: Record<Deed, () => void> = {
-    visit: () => go(ahead() ?? selected), before: () => next(-1), next: () => next(1), home: () => flyTo(home(), far), gate: () => cross(), lens: () => setLens(LENSES[(LENSES.indexOf(lens) + 1) % LENSES.length]!),
+    visit: () => go(ahead() ?? selected), before: () => next(-1), next: () => next(1), home: () => flyTo(home(), far), gate: () => cross(), mark: () => markHere(), lens: () => setLens(LENSES[(LENSES.indexOf(lens) + 1) % LENSES.length]!),
     close: () => {
       // What is in the cross goes first, also if it is pinned. Else the panel that was opened last.
       const x = stage.width() / 2, y = stage.height() / 2, there = over(x, y), panel = panelAt(x, y);
@@ -518,7 +593,9 @@ function start(): void {
     const wish = stick.read(pad);
     mover.drive = wish.drive;
     if (wish.busy) steering = now;
+    if (wish.drive.yaw || wish.drive.pitch || wish.drive.side || wish.drive.up || wish.drive.ahead) alone();
     for (const d of wish.deeds) deeds[d]();
+    if (wish.trigger === "down") { const who = personAt(stage.width() / 2, stage.height() / 2); if (who !== undefined) { flyToPerson(who); return stickBoard.aim(true, true); } }
     if (wish.trigger === "down") { const thing = ahead(), at = thing?.type === "host" ? scene?.places[thing.id] : undefined; grip = { thing, since: now, far: at ? Math.hypot(...at.map((v, i) => v - mover.pose.at[i]!)) : 0, carried: false }; }
     if (grip?.thing?.type === "host" && grip.far && wish.trigger === "held" && now - grip.since > 0.35) {
       // It hangs in front of whoever holds it, and goes where they look.
@@ -544,9 +621,9 @@ function start(): void {
       const keys: Record<string, () => void> = { Space: () => { arriving = undefined; c.toggle(); }, ArrowLeft: () => packet(-1), ArrowRight: () => packet(1), Comma: () => c.faster(-1), Period: () => c.faster(1), KeyL: leave }, act = keys[e.code];
       if (act) { act(); dirty = true; return e.preventDefault(); }
     }
-    if (mover.key(e.code, true)) { if (mover.drive) steering = present(); return e.preventDefault(); }
+    if (mover.key(e.code, true)) { if (!e.code.startsWith("Shift")) alone(); if (mover.drive) steering = present(); return e.preventDefault(); }
     const act: Record<string, () => void> = {
-      Escape: () => { if (drag?.host && drag.moved) letGo(); else if (help.board.visible) help.board.hide(); else if (stickBoard.board.visible) stickBoard.board.hide(); else select(undefined); }, j: () => stickBoard.toggle(), Home: () => flyTo(home(), far), Backspace: () => { mover.back(places(), GATE_AT); setSide(mover.far); }, Tab: cross,
+      Escape: () => { if (drag?.host && drag.moved) letGo(); else if (help.board.visible) help.board.hide(); else if (stickBoard.board.visible) stickBoard.board.hide(); else select(undefined); }, j: () => stickBoard.toggle(), m: () => markHere(), Home: () => flyTo(home(), far), Backspace: () => { mover.back(places(), GATE_AT); setSide(mover.far); }, Tab: cross,
       n: () => next(1), N: () => next(-1), "/": () => search.start(), "?": () => help.toggle(scene?.shapes),
       o: () => chooser.click(), h: () => { log.open = !log.open; dirty = true; },
       f: () => { if (selected?.type === "host") only(filter.host === selected.id ? undefined : selected.id); }, c: () => setFilter({}), p: () => { const p = panels.find((x) => same(x.subject, selected)); if (p) pin(p); },
@@ -567,20 +644,23 @@ function start(): void {
     steer();
     mover.frame(seconds);
     // Flown by hand, one side ends where the other begins, with some room so that it doesn't flicker.
-    if (scene && !wasFlying && !mover.flying) { const z = mover.pose.at[2]; if (!far && z > GATE_AT[2] + 6) setSide(true); else if (far && z < 10) setSide(false);
+    if (scene && !wasFlying && !mover.flying) { const z = mover.pose.at[2]; if (following !== undefined) { /* the side is theirs */ } else if (!far && z > GATE_AT[2] + 6) setSide(true); else if (far && z < 10) setSide(false);
       if (Math.hypot(...mover.pose.at.map((v, i) => v - labeled[i]!)) > 12) relabel(); }
     if (scene && arrangement.moving) { scene = { ...scene, places: arrangement.frame(present()) }; refresh(); }
     loading?.frame(seconds, []);
     if (loading && !message) bar.update(loading, { ...buttons, live: stopLoading });
     if (play) {
+      if (recorded && finger && company.you !== undefined) shared.before(play.player, company.words(present()), present(), company.you);
       play.frame(Math.min(1, passed), // the recording keeps its time, also when few pictures are drawn
         recorded ? panels.filter((p) => p.subject.type === "line").map((p) => p.subject.id) : []);
+      shared.after(play.player);
       if (!loading && !message) bar.update(play, buttons);
       // Slow or paused, the pulses are the packets themselves.
       if (recorded && play.player.single !== single) { single = play.player.single; refresh(); }
       if (recorded) dirty = true;
     } else if (single) { single = false; refresh(); }
     clock = recorded && play ? play.player.moved : now / 1000;
+    meet(present(), Math.min(1, passed));
     camera.position.set(...mover.pose.at);
     camera.rotation.set(mover.pose.pitch, mover.pose.yaw, 0);
     if (scene) {
@@ -598,6 +678,7 @@ function start(): void {
       if (dirty) {
         dirty = false;
         strip.update(scene, connected, trouble, () => next(1), recorded && play ? clockText(play.player.t) : undefined);
+        peopleBoard.update(company, following, recorded && finger && company.near(present()).length ? shared.on : undefined, recorded, { fly: flyToPerson, follow: follow1, rename, time: () => { shared.on = !shared.on; if (shared.on) shared.forget(); dirty = true; }, fold: () => { peopleBoard.open = !peopleBoard.open; dirty = true; } });
         side.update(scene, lines, far ? farPassing.length : passing.length - farPassing.length, lens, filter, { lens: setLens, filter: setFilter, fold: () => { side.open = !side.open; dirty = true; }, arrange });
         log.update(recorded && play ? play.events : events, lastVisit, recorded && play ? play.player.t : undefined, scene.at, revisit, () => { log.open = !log.open; dirty = true; });
         for (const p of panels) {
@@ -613,7 +694,7 @@ function start(): void {
         const q = at ? project(view(), at) : { x: 0, y: 0, front: false };
         p.follow(q.x, q.y, q.front, side.width, [...panels.filter((x) => x.pinned), ...(log.open ? [log] : [])]);
       }
-      map.frame(mover.pose, far, (x, z) => flyTo(look([x, 22, z - 26], [x, 0, z]), far), cross);
+      map.frame(mover.pose, far, (x, z) => flyTo(look([x, 22, z - 26], [x, 0, z]), far), cross, company.near(present()).filter((o) => o.p.far === far).map((o) => ({ at: o.pose.at, yaw: o.pose.yaw, ink: personInk(o.id) })));
     }
     space.render();
   });
@@ -621,7 +702,7 @@ function start(): void {
   // For tests, and for a look from the browser's console.
   Object.assign(window, { l3d: {
     get scene() { return scene; }, get selected() { return selected && (selected.type === "host" ? scene?.hosts[selected.id]?.label : selected.id); },
-    get lines() { return passing.filter((l) => l.a !== GATE); }, get farLines() { return farPassing; }, get far() { return far; }, button: () => side.button, get joystick() { return { cross: stickBoard.cross.visible, board: stickBoard.board.visible, regions: stickBoard.board.regions.map((r) => ({ x: stickBoard.board.x + r.x + r.w / 2, y: stickBoard.board.y + r.y + r.h / 2 })) }; }, get pointed() { return pointed; }, get crowds() { return crowds.map((c) => c.text); }, get owners() { return owners.map((o) => [o.name, o.n]); }, get lens() { return lens; }, get filter() { return filter; }, get panels() { return panels.map((p) => ({ ...p.subject, pinned: p.pinned, x: p.board.x, y: p.board.y })); }, detail: (id: string) => details.get(id),
+    get lines() { return passing.filter((l) => l.a !== GATE); }, get farLines() { return farPassing; }, get far() { return far; }, button: () => side.button, get joystick() { return { cross: stickBoard.cross.visible, board: stickBoard.board.visible, regions: stickBoard.board.regions.map((r) => ({ x: stickBoard.board.x + r.x + r.w / 2, y: stickBoard.board.y + r.y + r.h / 2 })) }; }, get pointed() { return pointed; }, get company() { return { you: company.you, room: finger, layout, following, shared: shared.on, board: { x: peopleBoard.board.x, y: peopleBoard.board.y, w: peopleBoard.board.w, h: peopleBoard.board.visible ? peopleBoard.board.h : 0 }, near: company.near(present()).map((o) => ({ id: o.id, name: o.p.name, state: o.p.state, sel: o.p.sel, far: o.p.far, at: o.pose.at })), others: [...company.others.values()].map((o) => o.person), marks: company.marks(present()) }; }, name: (n: string) => { company.name = n; }, fly: (at: Place, to: Place) => mover.jump(look(at, to)), get crowds() { return crowds.map((c) => c.text); }, get owners() { return owners.map((o) => [o.name, o.n]); }, get lens() { return lens; }, get filter() { return filter; }, get panels() { return panels.map((p) => ({ ...p.subject, pinned: p.pinned, x: p.board.x, y: p.board.y })); }, detail: (id: string) => details.get(id),
     lineAt: (id: string) => { const d = drawn.find((x) => x.id === id); return d && [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.9, 0.95].map((t) => project(view(), arcPoint(d.from, d.to, t))).find((p) => p.front && p.x > 0 && p.y > 0 && p.x < stage.width() && p.y < stage.height() && thingAt(p.x, p.y)?.id === id && !over(p.x, p.y)); }, get pose() { return mover.pose; }, get flying() { return mover.flying; },
     stats: () => ({ fps: engine.getFps(), draws: counter.drawCallsCounter.current, labels: labels.shown, hosts: shown.length, tunnels: tunnels.count }),
     screen: (label: string) => { const s = shown.find((x) => x.h.label === label); return s && project(view(), s.at); },

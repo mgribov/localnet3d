@@ -5,20 +5,21 @@ import type { GroupSetting, HostSetting, KnownHost } from "../../../engine/src/i
 import type { Host } from "../../../engine/src/picture.ts";
 import type { Recording } from "../../../engine/src/input.ts";
 import { isPrivate } from "../../../engine/src/addresses.ts";
-import { OWNER, TYPE, place } from "../../../engine/src/layout.ts";
+import { BEYOND, MOVED, OWNER, TYPE, place } from "../../../engine/src/layout.ts";
 import type { Places } from "../../../engine/src/layout.ts";
 import { GATE, beyond, detailOf } from "../../../engine/src/lines.ts";
 import type { LineDetail } from "../../../engine/src/lines.ts";
 import type { Scene } from "../../../engine/src/scene.ts";
 import { sorted } from "../../../engine/src/trouble.ts";
 import type { Happening, Limits } from "../../../engine/src/watch.ts";
+import { fingerprint } from "../together.ts";
 import { happenings, troublesAt } from "./history.ts";
 import type { Shapes } from "../../../engine/src/shapes.ts";
 
 /** What the live side knows, so that hosts keep their names, kinds, shapes and places, and private ones their neutral label. */
 export interface Profile { /** the live sources in their order, because the first one counts */ inputs: string[]; groups: GroupSetting[]; hosts: HostSetting[]; shapes: Shapes; known: KnownHost[]; places: Places;
   /** what the live side has learned: usual peaks by line, known hardware addresses, and whether it is still learning them */
-  usual?: Record<string, number>; macs?: string[]; learning?: boolean; limits?: Limits }
+  usual?: Record<string, number>; macs?: string[]; learning?: boolean; limits?: Limits; /** others may look at the same recording */ together?: boolean }
 export const NOBODY: Profile = { inputs: [], groups: [], hosts: [], shapes: {} as Shapes, known: [], places: {} };
 export interface Moment { scene: Scene; detail(line: string): LineDetail | undefined; /** address -> id of its host */ hostOf(address: string): string | undefined }
 
@@ -39,6 +40,8 @@ export class Theater {
   private names = new Discreet();
 
   constructor(recording: Recording, profile: Profile) {
+    // Internet hosts come and go in the live view, so where they stand there depends on when a file was opened. Several people have to see the same.
+    if (profile.together) profile = { ...profile, places: Object.fromEntries(Object.entries(profile.places).filter(([id, p]) => p[2] < BEYOND || id.startsWith(MOVED) || profile.places[MOVED + id])) };
     this.recording = recording; this.profile = profile; this.places = profile.places;
     this.names.add(Object.values(this.engine().picture().hosts));
   }
@@ -73,6 +76,9 @@ export class Theater {
     const next = place(everybody, places, this.groups, { inOrder: true, fixed: this.profile.places });
     this.places = { ...Object.fromEntries(Object.entries(places).filter(([id]) => !id.startsWith(TYPE))), ...next };
   }
+
+  /** The same for everybody whose hosts stand in the same places. */
+  get layout(): string { return fingerprint(this.everybody.map(({ host: { id } }) => `${id} ${this.places[id]?.join()}`).sort()); }
 
   idOf(address: string): string | undefined { return this.who.get(address)?.id; }
   /** Looks for spikes and new devices in all of it. */

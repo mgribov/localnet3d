@@ -42,6 +42,7 @@ inputs:
 | `address` | `127.0.0.1` | only this computer. `0.0.0.0` lets others in, and needs a password |
 | `password` | none | scrambled. Only setup can make it |
 | `https` | off | `true` encrypts the page with a certificate that localnet3d makes and renews itself. Browsers warn once |
+| `together` | `false` | `true` lets people who look at the page at the same time see each other in it, as small balls with a name. At most 16 |
 | `certificate`, `key` | none | files with a certificate of your own. They go together |
 
 ## groups

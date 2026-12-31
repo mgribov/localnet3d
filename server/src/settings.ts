@@ -28,6 +28,8 @@ const shape = z.strictObject({
     certificate: z.string().optional(), key: z.string().optional(),
     /** encrypted with a certificate that localnet3d makes itself */
     https: z.boolean().optional(),
+    /** people who look at the same time see each other */
+    together: z.boolean().optional(),
   }).prefault({}),
   groups: z.array(z.strictObject({ name: z.string().min(1), ranges: z.array(range).min(1), direct: z.boolean().optional() })).default([]),
   hosts: z.array(z.strictObject({
@@ -107,6 +109,7 @@ export async function saveSettings(content: object, file: string): Promise<void>
 }
 
 export const DEMO = `
+page: { together: true }
 limits: { learn: 0.001 }
 groups:
   - { name: Home, ranges: [10.0.0.0/24], direct: true }

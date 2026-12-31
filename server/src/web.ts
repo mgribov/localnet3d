@@ -13,6 +13,8 @@ import type { WebSocket } from "ws";
 import { Differ, isEmpty } from "../../engine/src/scene.ts";
 import { ownNames } from "./certificate.ts";
 import { Login } from "./login.ts";
+import { Together } from "./together.ts";
+import { realAddress } from "./visitors.ts";
 import type { Scene } from "../../engine/src/scene.ts";
 import type { Runner } from "./runner.ts";
 import type { Settings } from "./settings.ts";
@@ -90,18 +92,21 @@ export function startWeb({ runner, page, folder, demo = false, tls, patience = 3
   server.on("upgrade", (q, socket, head) => {
     socket.on("error", () => {}); // a stranger who hangs up must not end the program
     if (pathOf(q) !== "/live" || !known(q) || !ownOrigin(q) || !login.allows(q.headers.cookie, Date.now())) return void socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
-    sockets.handleUpgrade(q, socket, head, (ws) => sockets.emit("connection", ws));
+    sockets.handleUpgrade(q, socket, head, (ws) => sockets.emit("connection", ws, q));
   });
 
-  sockets.on("connection", (ws: WebSocket) => {
+  const together = page.together ? new Together() : undefined;
+  sockets.on("connection", (ws: WebSocket, q: IncomingMessage) => {
+    const gone = runner.visitors.join(realAddress(q.socket.remoteAddress, q.headers["x-real-ip"]));
     let differ = new Differ(), behind = false, sent = 0, watched: string[] = [], told = 0;
     const said = new Map<string, string>();
     const whole = () => { const scene = runner.scene(); differ = new Differ(); differ.next(scene); sent = Date.now(); ws.send(JSON.stringify({ type: "scene", scene })); };
     whole();
+    const member = together?.join((m) => ws.send(JSON.stringify(m)), () => ws.bufferedAmount > 1e6);
     let shown = 0;
     /** What happened since the last time, or at first the latest thousand. */
     const news = () => {
-      const fresh = runner.events.filter((e) => e.n > shown), first = shown === 0;
+      const fresh = runner.events.filter((e) => e.n > shown && runner.tells(e.event)), first = shown === 0;
       if (!fresh.length && !first) return;
       shown = Math.max(shown, runner.events.at(-1)?.n ?? 0) || 0.5;
       ws.send(JSON.stringify({ type: "events", events: fresh.slice(-1000).map((e) => e.event), ...(first && { whole: true }) }));
@@ -128,10 +133,11 @@ export function startWeb({ runner, page, folder, demo = false, tls, patience = 3
     ws.on("message", (data) => {
       let m: any;
       try { m = JSON.parse(String(data)); } catch { return; }
-      try { answerTo(m); } catch { /* an odd message must not end the program for everybody */ }
+      try { answerTo(m, String(data).length); } catch { /* an odd message must not end the program for everybody */ }
     });
-    const answerTo = (m: any) => {
-      if (m?.type === "again") whole();
+    const answerTo = (m: any, size: number) => {
+      if (m?.type === "me") { if (size < 1500) member?.hear(m); }
+      else if (m?.type === "again") whole();
       else if (m?.type === "know" && typeof m.host === "string") runner.know(m.host);
       else if (m?.type === "move" && typeof m.host === "string") runner.move(m.host, m.place);
       else if (m?.type === "arrange") runner.arrange();
@@ -145,7 +151,7 @@ export function startWeb({ runner, page, folder, demo = false, tls, patience = 3
       } else if (m?.type === "links" && typeof m.host === "string") ws.send(JSON.stringify({ type: "links", host: m.host, links: runner.links(m.host) }));
       else if (demo && m?.type === "trouble" && typeof m.name === "string") runner.control(m.name, !!m.on);
     };
-    ws.on("close", () => { clearInterval(timer); clearInterval(beat); });
+    ws.on("close", () => { gone(); member?.leave(); clearInterval(timer); clearInterval(beat); });
     ws.on("error", () => {});
   });
 
@@ -155,7 +161,7 @@ export function startWeb({ runner, page, folder, demo = false, tls, patience = 3
     door.on("connection", (s: Socket) => { open.add(s); s.once("close", () => open.delete(s)); });
     door.listen(page.port, page.address, () => done({
       server: door, renew: (t) => { if (own) (server as SecureServer).setSecureContext(t); },
-      close: () => new Promise((end) => { clearInterval(sweeper); for (const c of sockets.clients) c.terminate(); door.close(() => end()); for (const s of open) s.destroy(); }),
+      close: () => new Promise((end) => { clearInterval(sweeper); together?.end(); for (const c of sockets.clients) c.terminate(); door.close(() => end()); for (const s of open) s.destroy(); }),
     }));
   });
 }

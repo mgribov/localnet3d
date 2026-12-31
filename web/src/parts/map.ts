@@ -34,10 +34,10 @@ export class SmallMap {
     return { to, from: (x, y) => [(x - x0 - size / 2) / k + cx, (y0 + size / 2 - y) / k + cz] };
   }
 
-  frame(pose: Pose, far: boolean, go: (x: number, z: number) => void, other: () => void): void {
+  frame(pose: Pose, far: boolean, go: (x: number, z: number) => void, other: () => void, /** the others */ people: { at: Place; yaw: number; ink: string }[] = []): void {
     const small = this.stage.width() < 700 || this.stage.height() < 420;
     if (small) return this.board.hide();
-    const look = [...pose.at, pose.yaw].map((v) => v.toFixed(1)).join() + this.stage.width() + this.stage.height() + far;
+    const look = [...pose.at, pose.yaw].map((v) => v.toFixed(1)).join() + this.stage.width() + this.stage.height() + far + people.map((p) => `${p.at[0].toFixed(0)} ${p.at[2].toFixed(0)} ${p.yaw.toFixed(1)}${p.ink}`).join();
     if (look === this.last) return;
     this.last = look;
     this.board.paint(SIZE, SIZE, (g) => {
@@ -58,11 +58,15 @@ export class SmallMap {
         for (const [name, list] of groups) label(name, list.reduce((n, p) => n + p[0]! / list.length, 0), Math.max(...list.map((p) => p[1]!)) + 16); // under its lowest dot
       }
       const inside = (v: number) => Math.max(8, Math.min(SIZE - 8, v)), [px, py] = here.to(pose.at[0], pose.at[2]);
-      g.save();
-      g.translate(inside(px), inside(py)); g.rotate(pose.yaw);
-      g.beginPath(); g.moveTo(0, -8); g.lineTo(5.5, 6); g.lineTo(0, 3); g.lineTo(-5.5, 6); g.closePath();
-      g.fillStyle = "#ffffff"; g.fill();
-      g.restore();
+      const arrow = (x: number, y: number, yaw: number, ink: string, k = 1) => {
+        g.save();
+        g.translate(inside(x), inside(y)); g.rotate(yaw); g.scale(k, k);
+        g.beginPath(); g.moveTo(0, -8); g.lineTo(5.5, 6); g.lineTo(0, 3); g.lineTo(-5.5, 6); g.closePath();
+        g.fillStyle = ink; g.fill(); g.strokeStyle = "rgba(2, 8, 13, 0.9)"; g.lineWidth = 1; g.stroke();
+        g.restore();
+      };
+      for (const p of people) arrow(...here.to(p.at[0], p.at[2]), p.yaw, p.ink, 0.8);
+      arrow(px, py, pose.yaw, INK.cyan);
       // The other side, small, in the corner.
       g.fillStyle = "rgba(3, 12, 19, 0.96)"; g.fillRect(5, 5, SMALL, SMALL);
       g.strokeStyle = INK.line; g.lineWidth = 1; g.strokeRect(5.5, 5.5, SMALL, SMALL);

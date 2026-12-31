@@ -31,6 +31,7 @@ the groups. In a recording, moving hosts only lasts until it is closed.
 | F | only what the selected host talks to |
 | C | show everything again |
 | P | pin the panel |
+| M | show the others: look here |
 | H | events of the last 7 days |
 | O | play a capture |
 | J | joystick: what its buttons do, and which way round it is |
@@ -54,7 +55,7 @@ buttons may be numbered differently.
 | 6, 7 | see everything, through the gate and back |
 | 8 | next lens |
 | 9 | hold: the stick slides sideways, up and down |
-| 10 | hold: the lever flies backward |
+| 10 | "look here!", for the others |
 | 11 | shows the joystick board. In a recording: pause |
 
 **J** opens a board that shows live what the joystick reports. If up and down, or the lever, are the wrong way round for you, change it there. The browser
@@ -75,6 +76,36 @@ internet is one tunnel to the gate, the large ring. Up close, signs say what tra
 The board on the left filters by kind, group and speed. **/** also takes a port or a protocol, such as `443` or `dns`, and **F** shows only what
 the selected host talks to. **C** brings everything back. Hosts in trouble are never filtered out. **P** pins a panel, so that it stays while you
 open another, and it can be dragged by its head.
+
+## Exploring together
+
+With `together: true` in the settings, or "People at the same time" in setup, everybody who has the page open sees the others, as glowing balls with a name and
+a beam where they look. It is off by default. Up to 16 people can be there at once.
+
+- **Who is here** stands at the top left, once somebody else is. Click it for the list, and for giving yourself a name.
+- **Fly to** somebody with a click on their ball or name. **follow** next to the name flies along behind them, until you steer yourself.
+- **M**, or button 10 of a joystick, puts up a mark that says "look here", for ten seconds, at what you point at.
+- A thin ring in somebody's color is around what they have open. A host that somebody carries moves for everybody.
+- Whoever has done nothing for 5 minutes, or has the page in a hidden tab, is dimmed and "away".
+
+**A capture together.** The file never leaves a browser, so everybody opens the same file on their own computer. The pages notice that it is the same one.
+Then all see the same moment: whoever pauses, jumps or changes the speed does it for everybody. "same moment for everybody" in the list turns that off for you. Those
+who look at something else only see that you are in a recording.
+
+What the others are told: your name, where you are and look, what you have open or carry, and in the same recording its moment. It goes through your server only to people who are
+logged in, and nothing of it is kept. Names are free to choose, so somebody could call themselves like another.
+
+### Addresses of visitors
+
+Pages never connect to each other, only to your server, and it doesn't tell anybody an address of the others. But a visitor is on the network, too: a source that sees
+the internet's side of your router reports their traffic like any other. So localnet3d leaves out the traffic of whoever has the page open, and for an hour longer. That also
+means that **you** don't see it on the map.
+
+- Behind a proxy on the same computer, the proxy has to say who it is, in `X-Real-IP`. For nginx: `proxy_set_header X-Real-IP $remote_addr;`
+- A visitor inside your own network is one of its devices, and stays on the map. Only their connection to the page is left out.
+- Between opening the login and being logged in, somebody is a stranger like any other, and can be seen.
+- A capture holds what it holds. One that was made at your router while visitors were there has their addresses in it.
+- Your server always knows them, and so does the log of a proxy. Who doesn't want that can use a VPN or Tor. And visitors know the address of your server.
 
 ## The internet
 

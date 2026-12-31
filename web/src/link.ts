@@ -2,6 +2,7 @@
 import { applyChange } from "../../engine/src/scene.ts";
 import type { Detail, Events, Message, Scene } from "../../engine/src/scene.ts";
 
+import type { People } from "../../engine/src/people.ts";
 import type { Profile } from "./playback/moment.ts";
 
 export interface Socket { send(text: string): void; close(): void; onopen: (() => void) | null; onclose: (() => void) | null; onmessage: ((e: { data: unknown }) => void) | null }
@@ -19,6 +20,7 @@ export class Link {
   onOwners: (n: number, o: Record<string, string>) => void = () => {};
   onEvents: (e: Events) => void = () => {};
   onDetail: (d: Detail) => void = () => {};
+  onPeople: (p: People) => void = () => {};
   onState: (connected: boolean) => void = () => {};
   private socket: Socket | undefined;
   private wait = 500;
@@ -44,7 +46,8 @@ export class Link {
     s.onclose = () => { if (current()) this.lost(); };
     s.onmessage = ({ data }) => {
       if (!current()) return;
-      const m = JSON.parse(String(data)) as Message | Links | { type: "profile"; profile: Profile } | { type: "owners"; n: number; owners: Record<string, string> }, now = this.now();
+      const m = JSON.parse(String(data)) as Message | Links | People | { type: "profile"; profile: Profile } | { type: "owners"; n: number; owners: Record<string, string> }, now = this.now();
+      if (m.type === "people") return this.onPeople(m);
       if (m.type === "links") return this.onLinks(m);
       if (m.type === "profile") return this.onProfile(m.profile);
       if (m.type === "owners") return this.onOwners(m.n, m.owners);

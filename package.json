@@ -1,6 +1,6 @@
 {
   "name": "localnet3d",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Discovers, monitors and troubleshoots networks, in an interactive 3D environment",
   "license": "BSD-3-Clause",
   "private": true,

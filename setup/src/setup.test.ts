@@ -253,6 +253,12 @@ describe("a later run shows what can be changed", () => {
     expect(r.menus[1]![0]).toBe("The page: open to other computers, encrypted, port 8420");
     expect(JSON.stringify([r.menus, r.asked, r.said])).not.toMatch(/long enough|scrypt|right/);
   });
+  test("people can see each other, if somebody wants that", async () => {
+    const on = await run([[/would you like/, "don't see each other"], [/see each other in it/, true]]);
+    expect(on.result!.page).toEqual({ together: true }); expect(on.menus[1]).toContain("People at the same time: see each other");
+    expect((await run([[/would you like/, "People at"], [/see each other in it/, false]], silent, { ...old(), page: { together: true } })).result!.page).toEqual({});
+    const first = await setup(script([[/other computers/, true], [/Password for the page/, "long enough"], [/see each other in it/, true]]).prompt, quiet, [source]); expect(first.page).toMatchObject({ together: true, https: true });
+  });
   test("another port", async () => {
     const r = await run([[/would you like/, "The page"], [/^Port/, "99999"], [/^Port/, "9000"]]);
     expect(r.result!.page).toEqual({ port: 9000 });

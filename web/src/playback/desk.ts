@@ -14,6 +14,7 @@ export class Desk {
   private theater: Theater | undefined;
   private answer: ((o: Record<string, string>) => void) | undefined;
   private mute = false;
+  private tell: (done: boolean) => void = () => {};
   constructor(say: (m: FromWorker) => void) { this.say = say; }
 
   /** Asks the page, which asks the server, who owns the new internet addresses. Without an answer it goes on, and doesn't ask again. */
@@ -32,7 +33,7 @@ export class Desk {
     if (file.size > MOST_BYTES * 1.05) return this.say({ type: "failed", text: `${name} has ${(file.size / 1e9).toFixed(1)} GB, and at most 1 GB can be played. ${SPLIT}` });
     const c = this.capture = new Capture(name);
     let read = 0, note: string | undefined, told = 0, theater: Theater | undefined;
-    const tell = (done: boolean) => this.say({ type: "progress", read, total: file.size, begin: c.begin, end: c.end, count: c.count, histogram: c.histogram(300), done, ...((note || c.note) && { note: [note, c.note].filter(Boolean).join(" ") }) });
+    const tell = this.tell = (done: boolean) => this.say({ type: "progress", read, total: file.size, begin: c.begin, end: c.end, count: c.count, histogram: c.histogram(300), done, ...(done && this.theater && { layout: this.theater.layout }), ...((note || c.note) && { note: [note, c.note].filter(Boolean).join(" ") }) });
     try {
       for await (const list of readCapture(file.stream(), (n) => { note = n; }, (b) => { read += b; }, MOST_BYTES * 1.05)) {
         for (const r of list) c.add(r);
@@ -63,6 +64,14 @@ export class Desk {
     if (m.type === "owners") return this.answer?.(m.owners);
     const c = this.capture, th = this.theater;
     if (!c || !th) return;
+    if (m.type === "profile") {
+      const next = new Theater(c, m.profile);
+      for (const [a, o] of th.owners) next.owners.set(a, o);
+      next.arrange(); next.look();
+      this.theater = next;
+      this.tell(true);
+      return this.say({ type: "events", events: next.events });
+    }
     if (m.type === "step") return this.say({ type: "step", t: c.step(m.t, m.by) });
     if (m.type === "packets") {
       const lines: string[] = [], numbers = new Map<string, number>(), number = (line: string) => { let n = numbers.get(line); if (n === undefined) { numbers.set(line, (n = lines.length)); lines.push(line); } return n; }, out = { at: [] as number[], line: [] as number[], far: [] as number[], forward: [] as boolean[], size: [] as number[] };

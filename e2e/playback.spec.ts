@@ -26,7 +26,7 @@ test("a capture plays, can't be taken for live, and one key leads back", async (
   const hosts = await l3d(page, (l) => Object.values(l.scene.hosts).map((h: any) => [h.label, h.state]));
   expect(hosts).toEqual(expect.arrayContaining([["atlas", "unwatched"], ["orion", "unwatched"], ["phone 1", "unwatched"]]));
   const places = await l3d(page, (l) => l.scene.places);
-  for (const [id, p] of Object.entries(places)) if (live[id]) expect(p).toEqual(live[id]); // everybody stands where they always do
+  for (const [id, p] of Object.entries(places)) if (live[id] && (p as number[])[2]! < 80) expect(p).toEqual(live[id]); // here, everybody stands where they always do. The demo has "together" on, so internet hosts get places of their own
   const before = await l3d(page, (l) => l.player.t);
   await page.waitForTimeout(700);
   expect(await l3d(page, (l) => l.player.t)).toBeGreaterThan(before + 300);

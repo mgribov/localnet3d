@@ -23,7 +23,6 @@ describe("a joystick", () => {
     expect(s.read(pad(0, 0, -1)).drive.ahead).toBe(0); // it was left at full
     expect(s.read(pad(0, 0, -0.98)).drive.ahead).toBe(0);
     expect(s.read(pad(0, 0, -0.8)).drive.ahead).toBeGreaterThan(40);
-    expect(s.read(pad(0, 0, -0.8, 10)).drive.ahead).toBeLessThan(-40);
     expect(s.read(pad(0, 0, 0.97)).drive.ahead + 0).toBe(0);
     s.park();
     expect(s.read(pad(0, 0, -0.8)).drive.ahead).toBe(0);

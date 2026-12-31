@@ -17,6 +17,7 @@ import type { Happening } from "../../engine/src/watch.ts";
 import type { Trouble } from "../../engine/src/picture.ts";
 import type { InputSetting, Settings } from "./settings.ts";
 import type { Store } from "./store.ts";
+import { Visitors } from "./visitors.ts";
 
 /** While a new network is being discovered, hosts may still be arranged anew this often. */
 const TIDY = 10_000, MOST_MOVED = 2000;
@@ -43,6 +44,8 @@ export class Runner {
   private warned = new Set<string>();
   readonly counts = new Map<string, number>();
   readonly watcher: Watcher;
+  /** those who look at the page, whose addresses are nobody's business */
+  readonly visitors: Visitors;
   private unsaved: { since: number; text: string } | undefined;
   /** what happened in the last 7 days, oldest first. Numbers only grow. */
   events: { n: number; event: Happening }[] = [];
@@ -56,6 +59,7 @@ export class Runner {
     this.store = store;
     this.log = log;
     this.places = store.places();
+    this.visitors = new Visitors(settings.groups.flatMap((g) => g.ranges), settings.page.port);
     if (settle && !discsOf(this.places).length) this.settling = { left: settle, look: "", at: 0 };
     const known = store.hosts(), events = store.events();
     for (const event of events) this.events.push({ n: ++this.numbered, event });
@@ -117,7 +121,7 @@ export class Runner {
       this.log(`${id}: leaving out facts that aren't valid, such as ${bad.fact}: ${why ? `${why.path.join(".")} ${why.message}` : "wrong source"}`);
     }
     this.engine.heard(id, now);
-    this.engine.apply(good, now);
+    this.engine.apply(good.filter((f) => this.visitors.allows(f, now)), now);
     this.counts.set(id, (this.counts.get(id) ?? 0) + good.length);
   }
 
@@ -135,8 +139,13 @@ export class Runner {
   /** Trouble of localnet3d itself. */
   private own(): Trouble[] { const t = this.store.trouble ? { since: 0, text: this.store.trouble } : this.unsaved; return t ? [{ id: "own disk", type: "warning", text: t.text, since: t.since }] : []; }
 
+  /** Internet hosts that belong to visitors. They may have been known before they opened the page. */
+  private hidden(hosts: Scene["hosts"]): Set<string> { return new Set(Object.values(hosts).filter((h) => h.group === INTERNET && h.state === "unwatched" && h.addresses.some((a) => this.visitors.hides(a))).map((h) => h.id)); }
+  /** Whether an event is about one of them. */
+  tells(e: Happening): boolean { const ends = [e.host, ...(e.line?.split("|") ?? [])]; return !ends.some((x) => this.visitors.hides(x)); }
+
   scene(): Scene {
-    const picture = this.engine.picture(), shown = Object.values(picture.hosts).map((h) => ({ id: h.id, group: h.group, kind: h.kind, shape: h.shape, ...(h.owner && { owner: h.owner }), ...(h.state !== "unwatched" && !h.gate && { watched: true }) })), groups = this.settings.groups.map((g) => g.name);
+    const all = this.engine.picture(), hidden = this.hidden(all.hosts), none = !hidden.size, picture = none ? all : { ...all, hosts: Object.fromEntries(Object.entries(all.hosts).filter(([id]) => !hidden.has(id))), tunnels: Object.fromEntries(Object.entries(all.tunnels).filter(([, t]) => !hidden.has(t.a) && !hidden.has(t.b))), troubles: all.troubles.filter((t) => !t.host || !hidden.has(t.host)) }, shown = Object.values(picture.hosts).map((h) => ({ id: h.id, group: h.group, kind: h.kind, shape: h.shape, ...(h.owner && { owner: h.owner }), ...(h.state !== "unwatched" && !h.gate && { watched: true }) })), groups = this.settings.groups.map((g) => g.name);
     const now = Date.now();
     this.settle(shown, now);
     const here = place(shown, this.places, groups);
@@ -145,7 +154,7 @@ export class Runner {
     for (const id of this.gone.keys()) if (picture.hosts[id]) this.gone.delete(id);
     this.places = here;
     const layers = picture.layers.map((l) => { const i = this.inputs.get(l.source); if (!i?.sees) return l; const { limits: _, ...rest } = l, now = i.sees(); return { ...rest, ...(now && { limits: now }) }; });
-    return { ...picture, layers, troubles: sorted([...picture.troubles, ...this.watcher.troubles(), ...this.own()]), places: Object.fromEntries(Object.entries(here).filter(([id]) => picture.hosts[id] || id.startsWith(OWNER) || id.startsWith(TYPE) || (id.startsWith(MOVED) && picture.hosts[id.slice(MOVED.length)]))), groups, shapes: this.engine.shapes };
+    return { ...picture, layers, troubles: sorted([...picture.troubles, ...this.watcher.troubles().filter((t) => none || !((t.host && hidden.has(t.host)) || t.line?.split("|").some((x) => hidden.has(x)))), ...this.own()]), places: Object.fromEntries(Object.entries(here).filter(([id]) => picture.hosts[id] || id.startsWith(OWNER) || id.startsWith(TYPE) || (id.startsWith(MOVED) && picture.hosts[id.slice(MOVED.length)]))), groups, shapes: this.engine.shapes };
   }
 
   /** On a new network, puts the local hosts in order again after others were found or turned out to be something else. */
@@ -192,7 +201,7 @@ export class Runner {
   }
 
   /** What a page needs to play a capture as if it were here: who is who, and where. No settings of sources. */
-  profile() { return { inputs: this.settings.inputs.map((i) => i.id), groups: this.settings.groups, hosts: this.settings.hosts, shapes: this.engine.shapes, known: this.engine.known(), places: this.places, usual: this.watcher.usual(), ...this.watcher.strange(), limits: this.settings.limits }; }
+  profile() { return { inputs: this.settings.inputs.map((i) => i.id), groups: this.settings.groups, hosts: this.settings.hosts, shapes: this.engine.shapes, known: this.engine.known().filter((k) => !this.visitors.hides(k.id)), places: Object.fromEntries(Object.entries(this.places).filter(([id]) => !this.visitors.hides(id.startsWith(MOVED) ? id.slice(MOVED.length) : id))), ...(this.settings.page.together && { together: true }), usual: this.watcher.usual(), ...this.watcher.strange(), limits: this.settings.limits }; }
 
   control(name: string, on: boolean): boolean { return [...this.inputs.values()].map((i) => i.control?.(name, on) ?? false).some((x) => x); }
   save(): void {

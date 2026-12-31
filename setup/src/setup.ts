@@ -175,6 +175,12 @@ async function page(prompt: Prompt, old: Answers): Promise<Answers> {
   return answers;
 }
 
+async function together(prompt: Prompt, old: Answers): Promise<Answers> {
+  const { together: before, ...page } = (old.page ?? {}) as { together?: boolean };
+  const yes = await prompt.yes("Shall people who look at the page at the same time see each other in it, as small balls with a name?", !!before);
+  return { ...old, page: { ...page, ...(yes && { together: true }) } };
+}
+
 /** The first time: one question after the other. */
 export async function setup(prompt: Prompt, net: Net, modules: InputModule[], old: Answers = {}): Promise<Answers> {
   prompt.say("\n1 of 5: your network");
@@ -189,7 +195,8 @@ export async function setup(prompt: Prompt, net: Net, modules: InputModule[], ol
   prompt.say("\n4 of 5: the devices");
   answers = await owners(prompt, await people(prompt, answers, seen.devices));
   prompt.say("\n5 of 5: the page");
-  return page(prompt, answers);
+  answers = await page(prompt, answers);
+  return (answers.page as { password?: string }).password ? together(prompt, answers) : answers;
 }
 
 /** Later: a list of what can be changed, with how it is now. Without a result, nothing is to be saved. `known` are devices that were seen before. */
@@ -208,6 +215,7 @@ export async function change(prompt: Prompt, net: Net, modules: InputModule[], o
         prompt.say("A port is a number from 1 to 65535.");
       }
     },
+    async together() { answers = await together(prompt, answers); },
     async sources() { answers = await sources(prompt, modules, answers, found); },
     async devices() {
       if (!devices.length) prompt.say("  No devices are known yet. Look for them first, or give names to hide.");
@@ -239,9 +247,10 @@ export async function change(prompt: Prompt, net: Net, modules: InputModule[], o
   };
   if (!answers.groups?.some((g) => g.direct) || !answers.hosts?.some((h) => h.kind === "router")) { prompt.say("These settings don't say yet what your network is."); await steps.network!(); }
   for (;;) {
-    const { page: p = {}, inputs = [], hosts = [], groups = [] } = answers, now = p as { password?: string; https?: boolean; certificate?: string; port?: number }, d = discovery(answers), own = inputs.filter((i) => i.type !== "discover"), hidden = hosts.filter((h) => h.private).length, corrected = hosts.filter((h) => h.kind !== "router").length;
+    const { page: p = {}, inputs = [], hosts = [], groups = [] } = answers, now = p as { password?: string; https?: boolean; certificate?: string; port?: number; together?: boolean }, d = discovery(answers), own = inputs.filter((i) => i.type !== "discover"), hidden = hosts.filter((h) => h.private).length, corrected = hosts.filter((h) => h.kind !== "router").length;
     const pick = await prompt.choose<string>(same(answers, start) ? "What would you like to change?" : "What else? Nothing is saved yet", [
       { name: `The page: ${now.password ? `open to other computers, ${now.https || now.certificate ? "encrypted" : "NOT encrypted"}` : "only for this computer"}, port ${now.port ?? 8420}`, value: "page" },
+      { name: `People at the same time: ${now.together ? "see each other" : "don't see each other"}`, value: "together" },
       { name: `Sources: ${own.map((i) => i.id).join(", ") || "none"}`, value: "sources" },
       { name: `Devices: names, kinds and shapes (${corrected} of your own${hidden ? `, ${hidden} hidden` : ""})`, value: "devices" },
       { name: "Look for new devices and sources now", value: "look" },

@@ -11,6 +11,7 @@ never changes anything on your network.
 - **See who talks to whom,** how fast and in what way. Every conversation is a tunnel you can open.
 - **See trouble:** failed checks, traffic spikes, slow links and devices that are new.
 - **Play captures** from tcpdump or Wireshark in the same space, with pause and single steps.
+- **Explore it together.** People who look at the same time can see each other in the space, point and follow. Off by default.
 - **Set it up in minutes.** Setup finds devices and sources by itself, and asks before it sends anything.
 
 ## Try it

@@ -49,6 +49,7 @@ export class Playback {
       if (this.flying && old) this.flying.to = Math.min(this.flying.to, old); // after that, there may be more now
       this.asked = "";
       this.told.changed();
+      if (m.done) this.flying = undefined;
     } else if (m.type === "scene") {
       this.open = false;
       this.told.scene(m.scene, Object.keys(m.packets), m.details, m.packets);
@@ -72,6 +73,8 @@ export class Playback {
       this.desk.postMessage({ type: "packets", n: ++this.n, from: p.t - 1.5 * p.span, to: p.t + 2 * p.span });
     }
   }
+  /** Arranges everybody anew, by what the live side knows now. */
+  again(profile: Profile): void { if (this.progress?.done) this.desk.postMessage({ type: "profile", profile }); }
   step(by: 1 | -1): void { this.desk.postMessage({ type: "step", t: this.player.t, by }); }
 
   /** Calls back for each packet that is on its way now, with how far it has come, from 0 to 1. */
