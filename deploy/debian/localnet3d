@@ -1,0 +1,38 @@
+#!/bin/bash
+# localnet3d as a command. Everything runs as its own user, which can't log in and owns nothing but /var/lib/localnet3d.
+set -e -o pipefail
+APP=/usr/lib/localnet3d
+usage() {
+  cat <<'TEXT'
+sudo localnet3d setup            asks what it needs, and starts it
+sudo localnet3d doctor           what works, what doesn't, and what is missing
+sudo localnet3d status           what each source delivers
+sudo localnet3d start | stop     now, and after every restart of the computer
+sudo localnet3d log              what it says while it runs
+sudo localnet3d ear USER@HOST PORT    a key that can only listen, for another computer
+TEXT
+}
+case "$1" in
+  setup|doctor|status|ear|start|stop|log) ;;
+  version) sed -n 's/.*"version": "\(.*\)".*/\1/p' "$APP/app/package.json"; exit 0 ;;
+  *) usage; [ -z "$1" ] || [ "$1" = help ] || exit 64; exit 0 ;;
+esac
+if [ "$(id -u)" != 0 ]; then echo "localnet3d: this needs sudo: sudo localnet3d $*" >&2; exit 77; fi
+
+run() {
+  cd "$APP/app"
+  runuser -u localnet3d -- env -i HOME=/var/lib/localnet3d LOCALNET3D_HOME=/var/lib/localnet3d LOCALNET3D_PACKAGE=1 TERM="${TERM:-dumb}" LANG="${LANG:-C.UTF-8}" TZ="${TZ:-}" \
+    PATH="$APP/bin:/usr/sbin:/usr/bin:/sbin:/bin" "$APP/node/bin/node" --disable-warning=ExperimentalWarning "$@"
+}
+command="$1"; shift
+case "$command" in
+  setup)
+    # Its own user can't read files of others, so answers come through a pipe.
+    if [ "$1" = --answers ] && [ -n "$2" ]; then file="$2"; shift 2; cat -- "$file" | run setup/src/main.ts --answers - "$@"; else run setup/src/main.ts "$@"; fi
+    systemctl enable --quiet localnet3d; systemctl restart localnet3d ;;
+  doctor|status) run server/src/main.ts "$command" "$@" ;;
+  ear) run setup/src/ear.ts "$@" ;;
+  start) systemctl enable --quiet localnet3d; systemctl restart localnet3d ;;
+  stop) systemctl disable --quiet --now localnet3d ;;
+  log) exec journalctl -u localnet3d -n 100 -f ;;
+esac

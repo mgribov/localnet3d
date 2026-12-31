@@ -1,0 +1,206 @@
+/** Turns facts into one picture of the network. It never reads a clock, disk or network itself: time is always passed in. */
+import type { Fact } from "./facts.ts";
+import { Health } from "./health.ts";
+import { HostBook, INTERNET } from "./identity.ts";
+import type { GroupSetting, HostSetting, KnownHost } from "./identity.ts";
+import { sortAddresses } from "./addresses.ts";
+import type { Host, Layer, Picture, TunnelDetail } from "./picture.ts";
+import { GATE } from "./lines.ts";
+import { Ports } from "./ports.ts";
+import { USUAL } from "./shapes.ts";
+import type { Shapes } from "./shapes.ts";
+import { Traffic } from "./traffic.ts";
+import { findTrouble } from "./trouble.ts";
+
+export interface EngineOptions {
+  /** in order: the first one counts when two say different things */
+  inputs: { id: string; title: string; staleAfter: number; limits?: string }[];
+  groups: GroupSetting[];
+  hosts: HostSetting[];
+  /** other shapes for kinds than the usual ones */
+  shapes?: Partial<Shapes>;
+  /** who owns an internet address */
+  owner?: (address: string) => string | undefined;
+  /** from known() of an earlier run */
+  known?: KnownHost[];
+}
+interface Hearing { title: string; staleAfter: number; limits?: string; first?: number; last?: number; failed?: { reason: string; since: number }; staleSince?: number }
+
+export class Engine {
+  readonly shapes: Shapes;
+  readonly book: HostBook;
+  readonly traffic: Traffic;
+  readonly health = new Health();
+  readonly ports = new Ports();
+  private inputs: Map<string, Hearing>;
+  private owner: (address: string) => string | undefined;
+  private links = new Map<string, string>();
+  private slowSince = new Map<string, number>();
+  private now = 0;
+  private started: number | undefined;
+  /** told when one host turned out to be another */
+  onJoin: (from: string, to: string) => void = () => {};
+
+  constructor(options: EngineOptions) {
+    this.owner = options.owner ?? (() => undefined);
+    this.shapes = { ...USUAL, ...options.shapes };
+    const order = options.inputs.map((i) => i.id);
+    this.inputs = new Map(options.inputs.map((i) => [i.id, { title: i.title, staleAfter: i.staleAfter, ...(i.limits && { limits: i.limits }) }]));
+    this.book = new HostBook(options.groups, options.hosts, order, options.known);
+    this.traffic = new Traffic({ stale: (s) => this.stale(s), rank: (s) => { const i = order.indexOf(s); return i < 0 ? 1e6 : i; },
+      heard: (s) => this.inputs.get(s)?.last ?? 0, staleAfter: (s) => this.inputs.get(s)?.staleAfter ?? 30_000 });
+    this.book.onMove = (address, from, to) => this.health.move(address, from, to);
+    this.book.onJoin = (from, to) => { this.traffic.join(from, to); this.health.join(from, to); this.onJoin(from, to); };
+  }
+
+  private setNow(now: number): void {
+    this.started ??= now;
+    if (now < this.now - 60_000) { // the clock was set back
+      for (const i of this.inputs.values()) if (i.last !== undefined && i.last > now) i.last = now;
+      this.started = Math.min(this.started, now);
+      this.traffic.rewind();
+      this.now = now;
+    } else this.now = Math.max(this.now, now);
+  }
+
+  /** An input spoke, even if it had nothing new. */
+  heard(source: string, now: number): void {
+    this.setNow(now);
+    const i = this.inputs.get(source);
+    if (!i) return;
+    i.first ??= now;
+    i.last = Math.max(i.last ?? 0, now);
+    delete i.failed;
+  }
+
+  failed(source: string, reason: string, now: number): void {
+    const i = this.inputs.get(source);
+    if (i) i.failed = { reason, since: i.failed?.since ?? now };
+  }
+
+  stale(source: string): boolean {
+    const i = this.inputs.get(source);
+    return !!i && (!!i.failed || (i.last !== undefined && this.now - i.last > i.staleAfter));
+  }
+
+  apply(facts: Fact[], now: number): void {
+    this.setNow(now);
+    for (const f of facts) {
+      this.heard(f.source, now);
+      switch (f.fact) {
+        case "host": {
+          const e = this.book.see(f.address, f.mac, f.at, f.source, f.kind === "router", f.sure);
+          if (!e) break;
+          if (f.name) e.names.set(f.source, f.name);
+          if (f.kind) { e.kinds.set(f.source, f.kind); if (f.why) e.why = f.why; }
+          if (f.maker) e.maker = f.maker;
+          break;
+        }
+        case "traffic": {
+          const a = this.book.see(f.a.address, f.a.mac, f.to, f.source), b = this.book.see(f.b.address, f.b.mac, f.to, f.source);
+          if (a && b) this.traffic.add(f, a.id, b.id, now);
+          break;
+        }
+        case "health": {
+          const e = this.book.see(f.host, undefined, f.at, f.source);
+          if (!e) break;
+          if (f.name) e.names.set(f.source, f.name);
+          this.health.set(e.id, f);
+          break;
+        }
+        case "port": {
+          const e = this.book.see(f.device, undefined, f.at, f.source);
+          if (e) this.ports.add(f, e.id);
+          break;
+        }
+        case "link": {
+          const e = this.book.see(f.address, undefined, f.at, f.source), via = this.book.see(f.behind, undefined, f.at, f.source);
+          if (e && via && e !== via) this.links.set(e.id, via.id);
+          break;
+        }
+        case "gone": {
+          const e = this.book.find(f.host);
+          if (e) this.health.remove(e.id, f.source, f.name, f.check);
+          break;
+        }
+        case "packet":
+          break; // used by playback
+      }
+    }
+    if (facts.some((f) => f.fact === "port")) this.learnSpeeds();
+  }
+
+  /** The fastest link each host has had, to notice a slower one later. */
+  private learnSpeeds(): void {
+    for (const [id, port] of this.ports.picture((mac) => this.book.findMac(mac)?.id, new Map(), () => false).onPort) {
+      const e = this.book.entries.get(id);
+      const on = `${port.device} ${port.port}`, best = typeof e?.best === "object" && e.best.port === on ? e.best.speed : 0;
+      if (e && port.up && port.speed > best) e.best = { port: on, speed: port.speed };
+    }
+  }
+
+  tick(now: number): void {
+    this.setNow(now);
+    this.traffic.tick(now);
+    this.ports.tick(now);
+    const busy = new Set([...this.traffic.pairs.values()].flatMap((p) => [p.a, p.b]));
+    for (const id of this.book.forget(now, (h) => this.health.has(h) || busy.has(h) || this.ports.isDevice(h))) this.links.delete(id);
+  }
+
+  known(): KnownHost[] { return this.book.known(); }
+  /** When an address was last heard, by any source. */
+  seenAt(address: string): number | undefined { return this.book.find(address)?.addresses.get(address); }
+  /** Whether every source that ever reported traffic is still doing so. */
+  get wholeTraffic(): boolean { return this.traffic.whole; }
+  /** Average speed over the last minute of every line in the local view. Undefined if nobody reports traffic now. */
+  minutes(): Map<string, number> | undefined {
+    const out = new Map<string, number>(), all = this.traffic.minutes(), far = (id: string) => { const e = this.book.entries.get(id); return !!e && this.book.group(e) === INTERNET; };
+    if (!all) return undefined;
+    for (const [id, rate] of all) {
+      const p = this.traffic.pairs.get(id)!, a = far(p.a), b = far(p.b);
+      if (a && b) continue;
+      const line = a ? `${p.b}|${GATE}` : b ? `${p.a}|${GATE}` : id;
+      out.set(line, (out.get(line) ?? 0) + rate);
+    }
+    return out;
+  }
+  past(): { id: string; a: string; b: string }[] { return this.traffic.past(); }
+  detail(tunnel: string): TunnelDetail | undefined { return this.traffic.detail(tunnel, this.now); }
+
+  private layers(): Layer[] {
+    return [...this.inputs].map(([source, i]) => {
+      const behind = this.traffic.lag(source);
+      const base = { source, title: i.title, behind: behind > 30_000 ? behind : 0, ...(i.limits && { limits: i.limits }) };
+      if (i.failed) return { ...base, state: "failed" as const, since: i.failed.since, reason: i.failed.reason };
+      if (i.last === undefined) return this.started !== undefined && this.now - this.started > i.staleAfter
+        ? { ...base, state: "stale" as const, since: this.started, reason: "nothing has come from it yet" } : { ...base, state: "waiting" as const, since: this.started ?? 0 };
+      return this.stale(source) ? { ...base, state: "stale" as const, since: i.last } : { ...base, state: "live" as const, since: i.first! };
+    });
+  }
+
+  picture(): Picture {
+    const tunnels = this.traffic.tunnels(), rates = Traffic.hostRates(Object.values(tunnels)), hosts: Record<string, Host> = {};
+    const { ports, onPort } = this.ports.picture((mac) => this.book.findMac(mac)?.id, rates, (s) => this.stale(s));
+    for (const e of this.book.entries.values()) {
+      const setting = this.book.setting(e), h = this.health.of(e.id, (s) => this.stale(s)), via = this.links.get(e.id), port = onPort.get(e.id);
+      hosts[e.id] = {
+        id: e.id, label: this.book.label(e), names: this.book.names(e), addresses: sortAddresses(e.addresses.keys()), macs: [...e.macs], madeUp: this.book.madeUp(e),
+        ...(e.maker && { maker: e.maker }), kind: this.book.kind(e), shape: setting?.shape ?? this.shapes[this.book.kind(e)], ...(e.why && { why: e.why }), group: this.book.group(e), private: !!setting?.private,
+        ...(via && this.book.entries.has(via) && { behind: via }), ...h, serves: this.traffic.serves(e.id), rate: rates.get(e.id) ?? { in: 0, out: 0 },
+        ...(port && { port }), first: e.first, last: e.last, faded: this.book.faded(e, this.now), sources: Object.fromEntries(e.sources),
+      };
+    }
+    // The gate has one check, and it is the one somebody named, or one with a telling name.
+    const outside = Object.values(hosts).filter((h) => h.group === INTERNET);
+    for (const h of outside) { const o = h.addresses.map(this.owner).find((x) => x); if (o) h.owner = o; }
+    const gate = outside.find((h) => this.book.setting(this.book.entries.get(h.id)!)?.gate) ?? outside.find((h) => h.state !== "unwatched" && h.names.some((n) => /^(internet|wan|isp|uplink)$/i.test(n)) && this.book.setting(this.book.entries.get(h.id)!)?.gate !== false);
+    if (gate) gate.gate = true;
+    const layers = this.layers();
+    const expected = (id: string) => {
+      const e = this.book.entries.get(id)!, s = this.book.setting(e);
+      const port = onPort.get(id), best = typeof e.best === "object" && port && e.best.port === `${port.device} ${port.port}` ? e.best.speed : undefined;
+      return s?.sleeper ? undefined : s?.link ?? best;
+    };
+    return { at: this.now, hosts, tunnels, ports, troubles: findTrouble(hosts, layers, expected, this.now, this.slowSince), layers };
+  }
+}

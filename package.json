@@ -1,0 +1,44 @@
+{
+  "name": "localnet3d",
+  "version": "0.8.1",
+  "description": "Discovers, monitors and troubleshoots networks, in an interactive 3D environment",
+  "license": "BSD-3-Clause",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "build": "vite build web",
+    "dev": "vite web",
+    "setup": "node setup/src/main.ts",
+    "start": "node --disable-warning=ExperimentalWarning server/src/main.ts start",
+    "status": "node --disable-warning=ExperimentalWarning server/src/main.ts status",
+    "doctor": "node --disable-warning=ExperimentalWarning server/src/main.ts doctor",
+    "ear": "node setup/src/ear.ts",
+    "try": "node inputs/testing/try.ts",
+    "bench": "node engine/bench.ts",
+    "e2e": "playwright test -c e2e",
+    "check:private": "node scripts/private.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "^10.0.3",
+    "net-snmp": "^3.29.3",
+    "ws": "^8.23.4",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@babylonjs/core": "^9.40.0",
+    "@fortawesome/free-solid-svg-icons": "^7.3.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

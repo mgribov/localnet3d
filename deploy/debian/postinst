@@ -1,0 +1,25 @@
+#!/bin/sh
+set -e
+LIB=/usr/lib/localnet3d
+
+# A copy of tcpdump that only localnet3d can run, with the one right to listen. The system's own stays as it is.
+ear() {
+  install -d -m 0755 "$LIB/bin"
+  install -o root -g localnet3d -m 0750 "$(command -v tcpdump)" "$LIB/bin/tcpdump.new"
+  setcap cap_net_raw=ep "$LIB/bin/tcpdump.new"
+  mv "$LIB/bin/tcpdump.new" "$LIB/bin/tcpdump"
+}
+case "$1" in
+  configure)
+    if ! getent passwd localnet3d >/dev/null; then adduser --system --group --home /var/lib/localnet3d --no-create-home --shell /usr/sbin/nologin --gecos localnet3d localnet3d >/dev/null; fi
+    install -d -o localnet3d -g localnet3d -m 0700 /var/lib/localnet3d
+    ear
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+      if systemctl is-active --quiet localnet3d; then systemctl restart localnet3d; fi
+    fi
+    if [ ! -d /var/lib/localnet3d/networks ]; then echo; echo "localnet3d is installed. Nothing runs yet. Start with: sudo localnet3d setup"; echo
+    elif [ -d /run/systemd/system ] && ! systemctl is-enabled --quiet localnet3d; then echo; echo "localnet3d is installed, and has its settings from before. Start it with: sudo localnet3d start"; echo; fi
+    ;;
+  triggered) ear ;;
+esac

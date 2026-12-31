@@ -1,0 +1,29 @@
+[Unit]
+Description=localnet3d, your network in 3D
+After=network-online.target
+Wants=network-online.target
+# Nothing runs before setup.
+ConditionPathIsDirectory=/var/lib/localnet3d/networks
+StartLimitIntervalSec=0
+
+[Service]
+User=localnet3d
+Group=localnet3d
+Environment=HOME=/var/lib/localnet3d LOCALNET3D_HOME=/var/lib/localnet3d LOCALNET3D_PACKAGE=1 NODE_ENV=production
+Environment=PATH=/usr/lib/localnet3d/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WorkingDirectory=/usr/lib/localnet3d/app
+ExecStart=/usr/lib/localnet3d/node/bin/node --max-old-space-size=768 --disable-warning=ExperimentalWarning server/src/main.ts start
+Restart=always
+RestartSec=10
+StateDirectory=localnet3d
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# Only for its own copy of tcpdump, and for ping. NoNewPrivileges would take that away, and so would the options that imply it.
+CapabilityBoundingSet=CAP_NET_RAW
+MemoryMax=1200M
+
+[Install]
+WantedBy=multi-user.target

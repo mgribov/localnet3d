@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>localnet3d</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 29 16 16 30 3 16Z' fill='%2303070c' stroke='%232ee6ff' stroke-width='2'/%3E%3C/svg%3E" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #03070c; overflow: hidden; }
+      canvas { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+      #note { position: fixed; inset: 0; display: grid; place-items: center; color: #9fe8f5; font: 16px system-ui, sans-serif; text-align: center; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="space" tabindex="0" aria-label="3D view of the network"></canvas>
+    <div id="note">Connecting ...</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

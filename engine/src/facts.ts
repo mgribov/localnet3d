@@ -1,0 +1,75 @@
+/** Everything the engine knows arrives as facts. Inputs make them; nothing else in the project knows where they came from. */
+import { z } from "zod";
+
+export const HOST_KINDS = ["router", "web", "server", "storage", "network", "computer", "phone", "media", "printer", "home", "camera", "internet", "unknown"] as const;
+export type HostKind = (typeof HOST_KINDS)[number];
+
+const base = {
+  /** the input's id in the settings */
+  source: z.string().min(1),
+  /** when this was true, in ms since 1970 */
+  at: z.number().finite(),
+};
+const address = z.string().regex(/^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:.]*)$/, "not an IP address in lower case");
+const mac = z.string().regex(/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/, "not a hardware address in lower case");
+const amount = z.number().finite().nonnegative();
+const port = z.number().int().min(0).max(65535);
+const end = z.strictObject({ address, port: port.optional(), mac: mac.optional() });
+
+/** This address has this name, hardware address, maker or kind. At least one of address and mac is needed. */
+export const hostFact = z.strictObject({
+  ...base, fact: z.literal("host"), address: address.optional(), mac: mac.optional(), name: z.string().min(1).optional(),
+  maker: z.string().min(1).optional(), kind: z.enum(HOST_KINDS).optional(),
+  /** what this rests on, in words for the panel */
+  why: z.string().optional(),
+  /** the hardware address is certainly this host's own, and not that of a router in between, as in a DHCP lease */
+  sure: z.boolean().optional(),
+}).refine((f) => f.address || f.mac, "needs an address or a hardware address");
+
+/** A and B exchanged this much between two times. Never a running total. */
+export const trafficFact = z.strictObject({
+  ...base, fact: z.literal("traffic"), id: z.string().min(1), from: z.number().finite(), to: z.number().finite(), a: end, b: end,
+  /** who opened the conversation, if known */
+  opener: z.enum(["a", "b"]).optional(),
+  protocol: z.string().min(1), transport: z.enum(["tcp", "udp", "icmp", "other"]), bytesAB: amount, bytesBA: amount,
+}).refine((f) => f.to >= f.from, "ends before it starts");
+
+export const packetFact = z.strictObject({
+  ...base, fact: z.literal("packet"), id: z.string().min(1), from: z.enum(["a", "b"]), size: amount, text: z.string(),
+});
+
+/** One check on a host, or the host itself when `check` is missing. `name` is what the source calls the host: several may share an address. */
+export const healthFact = z.strictObject({
+  ...base, fact: z.literal("health"), host: address, name: z.string().optional(), check: z.string().min(1).optional(),
+  state: z.enum(["ok", "warning", "critical", "unknown", "pending"]), text: z.string(), since: z.number().finite(),
+});
+
+/** Running totals of one port of a device, as the device counts them. `wrap` is where its counters start over. */
+export const portFact = z.strictObject({
+  ...base, fact: z.literal("port"), device: address, port: z.number().int(), name: z.string(), up: z.boolean(), speed: amount,
+  bytesIn: amount, bytesOut: amount, errors: amount, wrap: z.number().positive().optional(),
+  /** hardware addresses behind it; missing means not known */
+  behind: z.array(mac).optional(),
+  /** when the device started, if it says so: its counters start over then */
+  boot: z.number().finite().optional(),
+});
+
+/** One host is reached through another. */
+export const linkFact = z.strictObject({ ...base, fact: z.literal("link"), address, behind: address });
+
+/** The source no longer has this check, or with `check: ""` the host's own state, or without `check` everything under that name. */
+export const goneFact = z.strictObject({ ...base, fact: z.literal("gone"), host: address, name: z.string().optional(), check: z.string().optional() });
+
+export const fact = z.discriminatedUnion("fact", [hostFact, trafficFact, packetFact, healthFact, portFact, linkFact, goneFact]);
+
+export type End = z.infer<typeof end>;
+export type HostFact = z.infer<typeof hostFact>;
+export type TrafficFact = z.infer<typeof trafficFact>;
+export type PacketFact = z.infer<typeof packetFact>;
+export type HealthFact = z.infer<typeof healthFact>;
+export type PortFact = z.infer<typeof portFact>;
+export type LinkFact = z.infer<typeof linkFact>;
+export type GoneFact = z.infer<typeof goneFact>;
+export type Fact = z.infer<typeof fact>;
+export type FactType = Fact["fact"];
+export type State = HealthFact["state"];

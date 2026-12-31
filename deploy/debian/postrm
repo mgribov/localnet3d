@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+# What it has learned, and the passwords of its sources, are only deleted by hand.
+if [ "$1" = purge ] && [ -d /var/lib/localnet3d ]; then echo "Settings, passwords and what localnet3d has learned are still in /var/lib/localnet3d."; fi

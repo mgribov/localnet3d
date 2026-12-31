@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then systemctl disable --quiet --now localnet3d || true; fi
+if [ "$1" = remove ]; then rm -f /usr/lib/localnet3d/bin/tcpdump; fi
