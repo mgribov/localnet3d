@@ -1,10 +1,10 @@
 /** Turns facts into one picture of the network. It never reads a clock, disk or network itself: time is always passed in. */
-import type { Fact } from "./facts.ts";
+import type { AboutFact, Fact } from "./facts.ts";
 import { Health } from "./health.ts";
 import { HostBook, INTERNET } from "./identity.ts";
 import type { GroupSetting, HostSetting, KnownHost } from "./identity.ts";
 import { sortAddresses } from "./addresses.ts";
-import type { Host, Layer, Picture, TunnelDetail } from "./picture.ts";
+import type { About, Host, Layer, Picture, TunnelDetail } from "./picture.ts";
 import { GATE } from "./lines.ts";
 import { Ports } from "./ports.ts";
 import { USUAL } from "./shapes.ts";
@@ -38,6 +38,8 @@ export class Engine {
   private slowSince = new Map<string, number>();
   private now = 0;
   private started: number | undefined;
+  /** host -> source and its id of the device -> what it said last */
+  private about = new Map<string, Map<string, AboutFact>>();
   /** told when one host turned out to be another */
   onJoin: (from: string, to: string) => void = () => {};
 
@@ -50,7 +52,7 @@ export class Engine {
     this.traffic = new Traffic({ stale: (s) => this.stale(s), rank: (s) => { const i = order.indexOf(s); return i < 0 ? 1e6 : i; },
       heard: (s) => this.inputs.get(s)?.last ?? 0, staleAfter: (s) => this.inputs.get(s)?.staleAfter ?? 30_000 });
     this.book.onMove = (address, from, to) => this.health.move(address, from, to);
-    this.book.onJoin = (from, to) => { this.traffic.join(from, to); this.health.join(from, to); this.onJoin(from, to); };
+    this.book.onJoin = (from, to) => { this.traffic.join(from, to); this.health.join(from, to); const old = this.about.get(from); if (old) { this.about.set(to, new Map([...old, ...(this.about.get(to) ?? [])])); this.about.delete(from); } this.onJoin(from, to); };
   }
 
   private setNow(now: number): void {
@@ -94,6 +96,18 @@ export class Engine {
           if (f.name) e.names.set(f.source, f.name);
           if (f.kind) { e.kinds.set(f.source, f.kind); if (f.why) e.why = f.why; }
           if (f.maker) e.maker = f.maker;
+          for (const a of f.alias ?? []) this.book.name(e, a);
+          break;
+        }
+        case "about": {
+          const e = this.book.recognize(f);
+          if (!e) break;
+          e.sources.set(f.source, Math.max(f.at, e.sources.get(f.source) ?? 0));
+          if (f.name && f.given) e.given.set(f.source, f.name); else if (f.name) { e.given.delete(f.source); e.names.set(f.source, f.name); }
+          if (f.kind) { e.kinds.set(f.source, f.kind); if (f.why) e.why ??= f.why; }
+          if (f.maker) e.maker ??= f.maker;
+          const all = this.about.get(e.id) ?? this.about.set(e.id, new Map()).get(e.id)!;
+          all.set(`${f.source} ${f.id}`, f);
           break;
         }
         case "traffic": {
@@ -144,7 +158,7 @@ export class Engine {
     this.traffic.tick(now);
     this.ports.tick(now);
     const busy = new Set([...this.traffic.pairs.values()].flatMap((p) => [p.a, p.b]));
-    for (const id of this.book.forget(now, (h) => this.health.has(h) || busy.has(h) || this.ports.isDevice(h))) this.links.delete(id);
+    for (const id of this.book.forget(now, (h) => this.health.has(h) || busy.has(h) || this.ports.isDevice(h))) { this.links.delete(id); this.about.delete(id); }
   }
 
   known(): KnownHost[] { return this.book.known(); }
@@ -178,6 +192,12 @@ export class Engine {
     });
   }
 
+  /** What is still said: a device that was taken out there is no longer mentioned, while its source goes on. */
+  private aboutOf(id: string): { about?: About[] } {
+    const seen = new Set<string>(), all = [...(this.about.get(id)?.values() ?? [])].filter((f) => (this.inputs.get(f.source)?.last ?? 0) - f.at < 180_000).filter((f) => { const text = JSON.stringify({ ...f, id: "", mac: "", at: 0 }); return !seen.has(text) && seen.add(text); }); // one with two network cards comes twice
+    return all.length ? { about: all.map(({ source, room, model, version, update, away, values }) => ({ source, ...(room && { room }), ...(model && { model }), ...(version && { version }), ...(update && { update }), ...(away !== undefined && { away }), values, stale: this.stale(source) })) } : {};
+  }
+
   picture(): Picture {
     const tunnels = this.traffic.tunnels(), rates = Traffic.hostRates(Object.values(tunnels)), hosts: Record<string, Host> = {};
     const { ports, onPort } = this.ports.picture((mac) => this.book.findMac(mac)?.id, rates, (s) => this.stale(s));
@@ -187,7 +207,7 @@ export class Engine {
         id: e.id, label: this.book.label(e), names: this.book.names(e), addresses: sortAddresses(e.addresses.keys()), macs: [...e.macs], madeUp: this.book.madeUp(e),
         ...(e.maker && { maker: e.maker }), kind: this.book.kind(e), shape: setting?.shape ?? this.shapes[this.book.kind(e)], ...(e.why && { why: e.why }), group: this.book.group(e), private: !!setting?.private,
         ...(via && this.book.entries.has(via) && { behind: via }), ...h, serves: this.traffic.serves(e.id), rate: rates.get(e.id) ?? { in: 0, out: 0 },
-        ...(port && { port }), first: e.first, last: e.last, faded: this.book.faded(e, this.now), sources: Object.fromEntries(e.sources),
+        ...(port && { port }), ...this.aboutOf(e.id), first: e.first, last: e.last, faded: this.book.faded(e, this.now), sources: Object.fromEntries(e.sources),
       };
     }
     // The gate has one check, and it is the one somebody named, or one with a telling name.

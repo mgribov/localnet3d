@@ -6,6 +6,8 @@ export interface Hint {
   name?: string; model?: string; maker?: string; os?: string; kind?: HostKind;
   /** what it offers, in words */
   service?: string;
+  /** another identity it announces */
+  alias?: string;
   /** seen on this port of a switch, or reached through this router */
   behind?: string;
   /** the protocol, for the reason: "it offers printing over Bonjour" */

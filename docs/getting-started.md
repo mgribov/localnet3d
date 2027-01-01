@@ -59,6 +59,7 @@ It lists what works, what doesn't, and what would complete the picture. The usua
 | Devices, but no tunnels | nobody reports traffic | ntopng on the router, NetFlow from the router, or a mirror port |
 | Only tunnels to the internet | the source sits on the router, and devices talk to each other through the switch | a mirror port on the switch |
 | Everything is gray-blue | nobody checks the hosts | Nagios |
+| Smart home devices without names or rooms | they only say what model they are | Home Assistant |
 | The Wiring lens is empty | no switch is connected | turn on SNMP on the switch |
 | Many "unknown" pyramids | they announce little about themselves | say what they are in setup, or [in the settings](configuration.md#hosts) |
 

@@ -24,6 +24,8 @@ export const hostFact = z.strictObject({
   why: z.string().optional(),
   /** the hardware address is certainly this host's own, and not that of a router in between, as in a DHCP lease */
   sure: z.boolean().optional(),
+  /** other identities it announces, such as "matter:..." of a smart home device. Another source may know it by one of them. */
+  alias: z.array(z.string().min(1).max(100)).max(12).optional(),
 }).refine((f) => f.address || f.mac, "needs an address or a hardware address");
 
 /** A and B exchanged this much between two times. Never a running total. */
@@ -57,10 +59,26 @@ export const portFact = z.strictObject({
 /** One host is reached through another. */
 export const linkFact = z.strictObject({ ...base, fact: z.literal("link"), address, behind: address });
 
+/**
+ * What another system knows about a device that is on the network: its room, model and what it measures. It says nothing about whether the device is
+ * on the network, and so never makes up a host: of devices nobody else has seen, nothing shows.
+ */
+export const aboutFact = z.strictObject({
+  ...base, fact: z.literal("about"),
+  /** the other system's own id of the device. Several may be one host. */
+  id: z.string().min(1).max(100), address: address.optional(), mac: mac.optional(), alias: z.array(z.string().min(1).max(100)).max(12).optional(),
+  name: z.string().min(1).optional(), /** a person chose the name */ given: z.boolean().optional(),
+  kind: z.enum(HOST_KINDS).optional(), why: z.string().optional(), maker: z.string().min(1).optional(),
+  model: z.string().optional(), room: z.string().optional(), version: z.string().optional(), /** a newer one is waiting */ update: z.string().optional(),
+  /** that system can't reach it, since then */
+  away: z.number().finite().optional(),
+  values: z.array(z.strictObject({ name: z.string(), value: z.string() })).max(12),
+}).refine((f) => f.address || f.mac || f.alias?.length, "needs something to recognize the device by");
+
 /** The source no longer has this check, or with `check: ""` the host's own state, or without `check` everything under that name. */
 export const goneFact = z.strictObject({ ...base, fact: z.literal("gone"), host: address, name: z.string().optional(), check: z.string().optional() });
 
-export const fact = z.discriminatedUnion("fact", [hostFact, trafficFact, packetFact, healthFact, portFact, linkFact, goneFact]);
+export const fact = z.discriminatedUnion("fact", [hostFact, trafficFact, packetFact, healthFact, portFact, linkFact, goneFact, aboutFact]);
 
 export type End = z.infer<typeof end>;
 export type HostFact = z.infer<typeof hostFact>;
@@ -69,6 +87,7 @@ export type PacketFact = z.infer<typeof packetFact>;
 export type HealthFact = z.infer<typeof healthFact>;
 export type PortFact = z.infer<typeof portFact>;
 export type LinkFact = z.infer<typeof linkFact>;
+export type AboutFact = z.infer<typeof aboutFact>;
 export type GoneFact = z.infer<typeof goneFact>;
 export type Fact = z.infer<typeof fact>;
 export type FactType = Fact["fact"];

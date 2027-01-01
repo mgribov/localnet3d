@@ -201,7 +201,7 @@ export class Runner {
   }
 
   /** What a page needs to play a capture as if it were here: who is who, and where. No settings of sources. */
-  profile() { return { inputs: this.settings.inputs.map((i) => i.id), groups: this.settings.groups, hosts: this.settings.hosts, shapes: this.engine.shapes, known: this.engine.known().filter((k) => !this.visitors.hides(k.id)), places: Object.fromEntries(Object.entries(this.places).filter(([id]) => !this.visitors.hides(id.startsWith(MOVED) ? id.slice(MOVED.length) : id))), ...(this.settings.page.together && { together: true }), usual: this.watcher.usual(), ...this.watcher.strange(), limits: this.settings.limits }; }
+  profile() { return { inputs: this.settings.inputs.map((i) => i.id), groups: this.settings.groups, hosts: this.settings.hosts, shapes: this.engine.shapes, known: this.engine.known().filter((k) => !this.visitors.hides(k.id)).map(({ aliases: _, ...k }) => k), places: Object.fromEntries(Object.entries(this.places).filter(([id]) => !this.visitors.hides(id.startsWith(MOVED) ? id.slice(MOVED.length) : id))), ...(this.settings.page.together && { together: true }), usual: this.watcher.usual(), ...this.watcher.strange(), limits: this.settings.limits }; }
 
   control(name: string, on: boolean): boolean { return [...this.inputs.values()].map((i) => i.control?.(name, on) ?? false).some((x) => x); }
   save(): void {

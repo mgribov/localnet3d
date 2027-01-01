@@ -79,6 +79,12 @@ export class DemoNetwork {
     return all;
   }
 
+  /** What a smart home would know about its plugs and lamps. */
+  about(source: string, at: number): Fact[] {
+    return this.boxes.filter((b) => /^(plug|lamp)-/.test(b.name)).map((b, i): Fact => ({ fact: "about", source, at, id: b.name, address: b.address, room: ["Office", "Kitchen", "Hall"][i % 3]!, model: b.name.startsWith("plug") ? "P1" : "L5", version: "1.0.2", ...(i === 0 && { update: "1.1.0" }),
+      values: b.name.startsWith("plug") ? [{ name: "Switch", value: "on" }, { name: "Power", value: `${40 + i * 7} W` }, { name: "Energy today", value: "0.3 kWh" }] : [{ name: "Light", value: i % 2 ? "off" : "on, 60%" }] }));
+  }
+
   traffic(source: string, at: number): Fact[] {
     const slot = Math.floor(at / STEP), facts: Fact[] = [];
     this.habits.forEach((h, i) => {

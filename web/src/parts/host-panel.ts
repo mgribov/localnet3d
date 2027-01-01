@@ -25,7 +25,7 @@ export function hostContent(h: Host, scene: Scene, lines: Line[], act: Act, only
       const row = (name: string, value: string, color: string = INK.text) => {
         const list = wrap(g, value, W - 150);
         y += 22;
-        write(g, name, 18, y, { size: 14, color: INK.dim });
+        write(g, name, 18, y, { size: 14, color: INK.dim, wide: 104 });
         list.forEach((l, i) => { if (i) y += 19; write(g, l, 128, y, { color, wide: W - 146 }); });
       };
       const rule = () => { y += 16; g.fillStyle = INK.line; g.fillRect(18, y, W - 36, 1); };
@@ -50,6 +50,17 @@ export function hostContent(h: Host, scene: Scene, lines: Line[], act: Act, only
       if (h.behind && scene.hosts[h.behind]) row("Reached by", scene.hosts[h.behind]!.label);
       row("First seen", `${ago(scene.at - h.first)} ago${h.faded ? `, silent for ${ago(scene.at - h.last)}` : ""}`);
 
+
+      for (const a of h.about ?? []) {
+        rule();
+        y += 22;
+        write(g, `${titles.get(a.source) ?? a.source}${a.stale ? ", old" : ""}`, 18, y, { size: 14, color: a.stale ? INK.gray : INK.cyan });
+        if (a.away !== undefined) row("Reachable", `no, for ${ago(scene.at - a.away)}`, INK.amber);
+        if (a.room) row("Room", a.room);
+        if (a.model) row("Model", a.model);
+        if (a.version || a.update) row("Firmware", [a.version, a.update && (a.update === "waiting" ? "an update is waiting" : `${a.update} is waiting`)].filter(Boolean).join(", "));
+        for (const v of a.values) row(v.name, v.value, a.stale ? INK.gray : INK.text);
+      }
 
       const mine = talks(h, scene, lines).sort((a, b) => b.rate - a.rate);
       if (mine.length) {

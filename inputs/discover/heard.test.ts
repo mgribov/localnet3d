@@ -24,6 +24,7 @@ const SAMPLES: Record<string, Packet> = {
   speaker: bonjour(record("_googlecast._tcp.local", 12, dnsName("x._googlecast._tcp.local"), 1), record("x._googlecast._tcp.local", 16, txt("md=Nest Mini", "fn=Kitchen speaker")), record("abc.local", 1, v4(ME))),
   mac: bonjour(record("Mac-mini._device-info._tcp.local", 16, txt("model=Macmini9,1")), record("Mac-mini.local", 28, v6("fe80::5")), record("Mac-mini.local", 1, v4(ME))),
   tv: bonjour(record("TV._airplay._tcp.local", 16, txt("model=TV-1", "manufacturer=TV maker")), record("tv.local", 1, v4(ME))),
+  matter: bonjour(record("_matter._tcp.local", 12, dnsName("0123456789ABCDEF-00000000000000A1._matter._tcp.local"), 1), record("0123456789ABCDEF-00000000000000A1._matter._tcp.local", 33, join([0, 0, 0, 0], u16(5540), dnsName("plug.local"))), record("plug.local", 1, v4(ME))),
   repeater: bonjour(record("_ipp._tcp.local", 12, dnsName("Office._ipp._tcp.local"), 1), record("office.local", 1, v4("10.0.0.77"))),
   "mdns question": said(ME, GROUP, 5353, 5353, join([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0], dnsName("_ipp._tcp.local"), u16(12), u16(1))),
   roku: said(ME, "239.255.255.250", 1900, 1900, "NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nNT: roku:ecp\r\nSERVER: Roku/9 UPnP/1.0\r\nLOCATION: http://10.0.0.5:8060/\r\n\r\n"),
@@ -54,6 +55,7 @@ describe("each protocol", () => {
     expect(say("printer")).toEqual(expect.arrayContaining([expect.objectContaining({ mac: A, address: ME, name: "office" }), expect.objectContaining({ kind: "printer", service: "offers printing" }), expect.objectContaining({ model: "EPSON ET-1 Series" })]));
     expect(say("speaker")).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "media", model: "Nest Mini" }), expect.objectContaining({ name: "Kitchen speaker" })]));
     expect(say("mac")).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "computer", model: "Macmini9,1" }), expect.objectContaining({ name: "Mac-mini" })]));
+    expect(say("matter")).toEqual(expect.arrayContaining([expect.objectContaining({ alias: "matter:0123456789abcdef-00000000000000a1", address: ME }), expect.objectContaining({ service: "is a Matter device" })]));
     expect(say("tv")).toContainEqual(expect.objectContaining({ kind: "media" }));
     expect(say("mac").some((h) => h.kind === "media")).toBe(false);
     expect(say("repeater")).toEqual([{ mac: A, address: ME, from: "Bonjour", weight: 1 }]);

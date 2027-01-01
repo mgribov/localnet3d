@@ -23,13 +23,16 @@ export interface KnownHost { id: string; macs: string[];
   /** the fastest link it had, and on which switch port */
   best?: { port: string; speed: number } | number;
   /** the setting that made it private. It stays so with another address. */
-  hiddenBy?: string; first: number; last: number }
+  hiddenBy?: string; /** other identities it announces */ aliases?: string[]; first: number; last: number }
 
-export interface Entry extends Omit<KnownHost, "macs" | "addresses" | "names" | "kinds"> {
+export interface Entry extends Omit<KnownHost, "macs" | "addresses" | "names" | "kinds" | "aliases"> {
   macs: Set<string>; addresses: Map<string, number>;
   /** input id -> value */
   names: Map<string, string>; kinds: Map<string, HostKind>; sources: Map<string, number>;
   why?: string;
+  aliases: Set<string>;
+  /** input id -> a name somebody gave it there */
+  given: Map<string, string>;
 }
 
 const DAY = 86_400_000, RECENT = 600_000;
@@ -39,6 +42,7 @@ export class HostBook {
   readonly entries = new Map<string, Entry>();
   private byAddress = new Map<string, Entry>();
   private byMac = new Map<string, Entry>();
+  private byAlias = new Map<string, Entry>();
   private routers = new Set<string>();
   private groups: { name: string; direct: boolean; ranges: Range[] }[];
   private ranges: Range[];
@@ -56,20 +60,28 @@ export class HostBook {
     this.groups = groups.map((g) => ({ name: g.name, direct: !!g.direct, ranges: g.ranges.map((r) => toRange(r)).filter((r) => r !== undefined) }));
     this.ranges = this.groups.flatMap((g) => g.ranges);
     for (const k of known) {
-      const e: Entry = { ...k, macs: new Set(k.macs), addresses: new Map(k.addresses.map((a) => (typeof a === "string" ? [a, k.last] : a))), names: new Map(k.names), kinds: new Map(k.kinds), sources: new Map() };
+      const { aliases = [], ...own } = k, e: Entry = { ...own, aliases: new Set(aliases), given: new Map(), macs: new Set(k.macs), addresses: new Map(k.addresses.map((a) => (typeof a === "string" ? [a, k.last] : a))), names: new Map(k.names), kinds: new Map(k.kinds), sources: new Map() };
       this.entries.set(e.id, e);
       for (const m of e.macs) this.byMac.set(m, e);
+      for (const a of e.aliases) this.byAlias.set(a, e);
       for (const a of e.addresses.keys()) this.byAddress.set(a, e);
     }
   }
 
   known(): KnownHost[] {
     return [...this.entries.values()].filter((e) => this.group(e) !== INTERNET || e.label)
-      .map(({ sources: _, why: __, ...e }) => ({ ...e, macs: [...e.macs], addresses: [...e.addresses], names: [...e.names], kinds: [...e.kinds] }));
+      .map(({ sources: _, why: __, given: ___, aliases, ...e }) => ({ ...e, ...(aliases.size && { aliases: [...aliases] }), macs: [...e.macs], addresses: [...e.addresses], names: [...e.names], kinds: [...e.kinds] }));
   }
 
   isHost(address: string): boolean { return isOneHost(address, this.ranges); }
   find(address: string): Entry | undefined { return this.byAddress.get(address); }
+  /** Notes another identity. The device that said so last has it. */
+  name(e: Entry, alias: string): void { const old = this.byAlias.get(alias); if (old === e) return; old?.aliases.delete(alias); if (e.aliases.size >= 24) { const first = e.aliases.values().next().value!; e.aliases.delete(first); this.byAlias.delete(first); } e.aliases.add(alias); this.byAlias.set(alias, e); }
+  /** Somebody who is known already, by what is surest first. */
+  recognize(by: { alias?: string[] | undefined; mac?: string | undefined; address?: string | undefined }): Entry | undefined {
+    const sure = by.alias?.map((a) => this.byAlias.get(a)).find((e) => e) ?? (by.mac ? this.byMac.get(by.mac) : undefined), there = by.address ? this.byAddress.get(by.address) : undefined;
+    return sure ?? (there && (!by.mac || !there.macs.size) ? there : undefined); // with another hardware address, it is somebody else by now
+  }
   findMac(mac: string): Entry | undefined { return this.byMac.get(mac); }
 
   /** The host with this address or hardware address, new if needed. Undefined for broadcasts and the like. */
@@ -109,7 +121,7 @@ export class HostBook {
 
   private create(id: string, at: number): Entry {
     while (this.entries.has(id)) id += "+"; // the address was another device's first name
-    const e: Entry = { id, macs: new Set(), addresses: new Map(), names: new Map(), kinds: new Map(), sources: new Map(), first: at, last: at };
+    const e: Entry = { id, macs: new Set(), addresses: new Map(), names: new Map(), given: new Map(), aliases: new Set(), kinds: new Map(), sources: new Map(), first: at, last: at };
     this.entries.set(id, e);
     return e;
   }
@@ -119,6 +131,8 @@ export class HostBook {
     for (const [a, t] of drop.addresses) { keep.addresses.set(a, Math.max(t, keep.addresses.get(a) ?? 0)); this.byAddress.set(a, keep); }
     for (const m of drop.macs) { keep.macs.add(m); this.byMac.set(m, keep); }
     for (const [k, v] of drop.names) if (!keep.names.has(k)) keep.names.set(k, v);
+    for (const a of drop.aliases) { keep.aliases.add(a); this.byAlias.set(a, keep); }
+    for (const [k, v] of drop.given) if (!keep.given.has(k)) keep.given.set(k, v);
     for (const [k, v] of drop.kinds) if (!keep.kinds.has(k)) keep.kinds.set(k, v);
     for (const [k, v] of drop.sources) keep.sources.set(k, Math.max(v, keep.sources.get(k) ?? 0));
     keep.maker ??= drop.maker;
@@ -132,6 +146,7 @@ export class HostBook {
 
   private remove(e: Entry): void {
     this.entries.delete(e.id);
+    for (const a of e.aliases) if (this.byAlias.get(a) === e) this.byAlias.delete(a);
     for (const a of e.addresses.keys()) if (this.byAddress.get(a) === e) this.byAddress.delete(a);
     for (const m of e.macs) if (this.byMac.get(m) === e) this.byMac.delete(m);
   }
@@ -180,7 +195,7 @@ export class HostBook {
 
   names(e: Entry): string[] {
     const own = this.setting(e)?.name;
-    return [...new Set([...(own ? [own] : []), ...this.ranked(e.names)])];
+    return [...new Set([...(own ? [own] : []), ...this.ranked(e.given), ...this.ranked(e.names)])];
   }
 
   kind(e: Entry): HostKind {

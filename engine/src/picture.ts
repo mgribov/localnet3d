@@ -8,6 +8,8 @@ export interface Check { name: string; state: State; text: string; since: number
 export interface Serves { port: number; transport: string; protocol: string; kind: Kind; clients: number; /** its source has stopped */ stale: boolean }
 export interface Rate { in: number; out: number }
 
+export interface About { source: string; room?: string; model?: string; version?: string; update?: string; away?: number; values: { name: string; value: string }[]; /** its source has stopped */ stale: boolean }
+
 export interface Host {
   id: string;
   label: string;
@@ -18,6 +20,8 @@ export interface Host {
   /** a hardware address that changes for privacy */
   madeUp: boolean;
   maker?: string;
+  /** what other systems know about it */
+  about?: About[];
   kind: HostKind;
   shape: ShapeName;
   /** why it is taken for that */

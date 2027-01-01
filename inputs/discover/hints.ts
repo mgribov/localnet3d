@@ -26,7 +26,7 @@ const kindOfName = (name: string): HostKind | undefined => { const words = name.
 /** Enough for 1024 addresses twice over. More than that is somebody making them up. */
 const MOST = 2048, DAY = 86_400_000;
 
-interface Device { key: string; /** when it was last heard */ heard: number; mac?: string; addresses: Map<string, number>; names: Map<string, number>; kinds: Map<HostKind, number>; reasons: Map<string, number>; model?: [string, number]; maker?: [string, number]; os?: string; sent?: string }
+interface Device { key: string; /** when it was last heard */ heard: number; mac?: string; addresses: Map<string, number>; names: Map<string, number>; kinds: Map<HostKind, number>; reasons: Map<string, number>; aliases: Set<string>; model?: [string, number]; maker?: [string, number]; os?: string; sent?: string }
 
 export class Findings {
   /** the ones silent for longest come first */
@@ -48,7 +48,7 @@ export class Findings {
         if (at - oldest.heard < DAY) return;
         this.drop(oldest);
       }
-      d = { key: mac ?? address!, heard: at, ...(mac && { mac }), addresses: new Map(), names: new Map(), kinds: new Map(), reasons: new Map() };
+      d = { key: mac ?? address!, heard: at, ...(mac && { mac }), addresses: new Map(), names: new Map(), kinds: new Map(), reasons: new Map(), aliases: new Set() };
     }
     this.devices.delete(d.key);
     this.devices.set(d.key, d);
@@ -59,6 +59,7 @@ export class Findings {
         other.addresses.delete(address);
         if (!other.mac) { // first known by address only
           for (const k of ["names", "kinds", "reasons"] as const) for (const [n, w] of other[k] as Map<any, number>) (d[k] as Map<any, number>).set(n, Math.max(w, (d[k] as Map<any, number>).get(n) ?? 0));
+          for (const a of other.aliases) d.aliases.add(a);
           this.drop(other);
         }
       }
@@ -69,6 +70,7 @@ export class Findings {
     const put = <K,>(m: Map<K, number>, k: K, most: number) => { if (m.has(k) || m.size < most) m.set(k, Math.max(h.weight, m.get(k) ?? 0)); };
     const name = clean(h.name), model = clean(h.model, 80), maker = clean(h.maker, 60), service = clean(h.service, 160), os = clean(h.os, 40);
     if (name && !dull(name)) put(d.names, name, 20);
+    if (h.alias && d.aliases.size < 12) d.aliases.add(h.alias);
     if (h.kind) put(d.kinds, h.kind, 10);
     if (model && h.weight > (d.model?.[1] ?? 0)) d.model = [model, h.weight];
     if (maker && h.weight > (d.maker?.[1] ?? 0)) d.maker = [maker, h.weight];
@@ -94,7 +96,7 @@ export class Findings {
     for (const d of this.devices.values()) {
       const maker = (d.mac && makerOf(d.mac)) ?? d.maker?.[0], [name] = best(d.names), known = best(d.kinds)[0], byName = known || !name ? undefined : kindOfName(name[0]), kind = known ?? (byName && [byName, 1] as const);
       const why = byName ? `it is called ${name![0].split(".")[0]}` : [...best(d.reasons).slice(0, 3).map(([r]) => r), ...(d.model && !best(d.reasons).some(([r]) => r.includes(d.model![0])) ? [`its model is ${d.model[0]}`] : []), ...(maker && kind ? [`its maker is ${maker}`] : [])].slice(0, 3).join("; ");
-      const about = { ...(name && { name: name[0] }), ...(maker && { maker }), ...(kind && { kind: kind[0] }), ...(why && { why }) };
+      const about = { ...(name && { name: name[0] }), ...(maker && { maker }), ...(kind && { kind: kind[0] }), ...(why && { why }), ...(d.aliases.size && { alias: [...d.aliases].sort() }) };
       const text = JSON.stringify([about, [...d.addresses.keys()]]);
       if (!all && d.sent === text) continue;
       d.sent = text;

@@ -4,7 +4,7 @@ Discovers, monitors and troubleshoots networks, in an interactive 3D environment
 
 ![A made-up network: hosts in groups around the router, with tunnels of traffic to the internet](docs/demo.png)
 
-It draws your network as a space you can fly through, live, from the data of ntopng, NetFlow, Nagios, your switch and your DHCP server, and from what
+It draws your network as a space you can fly through, live, from the data of ntopng, NetFlow, Nagios, Home Assistant, your switch and your DHCP server, and from what
 devices announce about themselves. A problem lights a beacon that is visible from everywhere, and one key takes you there. It only looks, and
 never changes anything on your network.
 

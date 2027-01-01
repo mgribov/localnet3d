@@ -78,6 +78,9 @@ export function bonjour(p: Packet): Hint[] {
   const add = (h: Partial<Hint> & { weight: number }) => { const key = JSON.stringify(h); if (!done.has(key)) { done.add(key); hints.push({ ...base, from: "Bonjour", ...h }); } };
   for (const n of names) add({ name: n.replace(tail, ""), weight: 6 });
 
+  // In each smart home a Matter device belongs to, it goes by the number of that home and its own in it.
+  for (const a of answers) for (const n of [a.name, a.to]) { const m = /^([0-9a-f]{16}-[0-9a-f]{16})\._matter\._tcp\.local$/i.exec(n ?? ""); if (m && !foreign.has(n!)) add({ alias: `matter:${m[1]!.toLowerCase()}`, weight: 8 }); }
+
   for (const a of answers) {
     if (foreign.has(a.name) || foreign.has(a.to ?? "")) continue;
     const type = (a.type === 12 && a.to?.endsWith(a.name) ? a.name : a.name).toLowerCase().match(/(?:^|\.)(_[a-z0-9-]+)\._(?:tcp|udp)\.local$/)?.[1];

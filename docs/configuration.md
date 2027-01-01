@@ -167,6 +167,25 @@ computer, with the files `status` (its `status.dat`) and `objects` (its `objects
 | `community` | `public` | SNMP version 2c, read-only is enough |
 | `seconds` | 10 | between questions |
 
+### homeassistant: what your smart home knows about devices
+
+Names, rooms, models, firmware, and what devices measure, such as power, temperature, battery and ink. It shows in the panel of a host that is on the map already, and a name you gave a
+device in Home Assistant becomes its label.
+
+| Setting | Default | |
+|---|---|---|
+| `url` | needed | such as `http://homeassistant.local:8123` |
+| `token` | needed | a long-lived access token: in Home Assistant, your name at the bottom left, then Security, at the very bottom |
+| `seconds` | 15 | between questions |
+
+**The token** can do what its user can, such as switch things. Home Assistant has none that can only read. localnet3d never sends anything but four questions, but better make a
+user for it that isn't an administrator.
+
+**Recognizing devices:** by hardware address, by the address of their own page, and Matter devices by the name they announce, which needs the `discover` source with an ear or `ask`. Devices
+behind a hub, such as Zigbee bulbs, aren't on the network themselves and don't show.
+
+**What stays there:** who is at home, doors, locks, movement, places, cameras' pictures and what somebody watches. Everybody who may open the page sees the rest.
+
 ### leases: names from your DHCP server
 
 ISC dhcpd's lease file: either `file`, or a `command` that prints it. `seconds`, 300, is the time between readings.
