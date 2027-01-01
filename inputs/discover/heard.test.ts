@@ -73,6 +73,9 @@ describe("each protocol", () => {
   test("switches", () => {
     expect(say("lldp")).toEqual([expect.objectContaining({ mac: B, name: "switch", model: "SW-8G", kind: "network" })]);
     expect(say("spanning tree")).toEqual([expect.objectContaining({ mac: B, kind: "network" })]);
+    const tree = (from: string, bridge: string) => heard(decode(raw(join(mac("01:80:c2:00:00:00"), mac(from), u16(38), [0x42, 0x42, 3, 0, 0, 0, 0, 0, 0x80, 0], mac(bridge), u32(0), [0x80, 0], mac(bridge), [0x80, 7], Array(10).fill(0))))!)[0];
+    expect(tree("00:00:5e:00:53:21", "00:00:5e:00:53:20")).toMatchObject({ mac: "00:00:5e:00:53:20", also: "00:00:5e:00:53:21" });
+    expect(tree("02:00:5e:00:53:21", "00:00:5e:00:53:20")).not.toHaveProperty("also"); // it only says so
   });
   test("IPv6", () => {
     expect(say("ipv6 is mine")).toEqual([expect.objectContaining({ mac: A, address: "2001:db8::5" })]);

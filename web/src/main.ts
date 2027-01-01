@@ -1,6 +1,7 @@
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation.js";
 import type { Place } from "../../engine/src/layout.ts";
 import { BEYOND, MOVED, OTHERS, OWNER, bounded, discsOf, inside, reach } from "../../engine/src/layout.ts";
+import { UNANSWERED } from "../../engine/src/identity.ts";
 import { GATE, beyond, farLinesOf, linesOf } from "../../engine/src/lines.ts";
 import type { Line, LineDetail } from "../../engine/src/lines.ts";
 import type { Host, Part } from "../../engine/src/picture.ts";
@@ -435,8 +436,8 @@ function start(): void {
     owners = Object.entries(now.places).filter(([id]) => id.startsWith(OWNER)).flatMap(([id, at]) => { const n = shown.filter((s) => beyond(s.h) && !now.places[MOVED + s.h.id] && Math.hypot(s.at[0] - at[0], s.at[2] - at[2]) < 26); return n.length ? [{ name: id.slice(OWNER.length), at, n: n.length, high: Math.max(...n.map((s) => s.at[1])) }] : []; }).sort((a, b) => b.n - a.n);
     const discs = discsOf(now.places), notes = (now as Partial<AirScene>).notes;
     crowds = notes ?? discs.flatMap((d) => {
-      const there = shown.filter((s) => s.h.shape === d.shape && s.h.group === d.group && inside(s.at, d)), twice = discs.some((x) => x.shape === d.shape && x.group !== d.group);
-      return there.length ? [{ n: there.length, key: `${d.shape} ${d.n} ${d.group}`, text: `${crowdText(there.map((s) => s.h.kind))}${twice ? ` (${d.group})` : ""}`, at: [d.at[0], d.at[1] - 4, d.at[2]] as Place, radius: reach(d.room) - 0.8 }] : [];
+      const there = shown.filter((s) => s.h.shape === d.shape && s.h.group === d.group && inside(s.at, d)), twice = discs.some((x) => x.shape === d.shape && x.group !== d.group && x.group !== UNANSWERED);
+      return there.length ? [{ n: there.length, key: `${d.shape} ${d.n} ${d.group}`, text: d.group === UNANSWERED ? `Never answered, ${there.length}` : `${crowdText(there.map((s) => s.h.kind))}${twice ? ` (${d.group})` : ""}`, at: [d.at[0], d.at[1] - 4, d.at[2]] as Place, radius: reach(d.room) - 0.8 }] : [];
     });
     field.ground(crowds.filter((c) => c.radius > 0), far ? 0.3 : 1);
     mapDots();

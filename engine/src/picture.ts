@@ -11,6 +11,9 @@ export interface Rate { in: number; out: number }
 
 export interface About { source: string; room?: string; model?: string; version?: string; update?: string; away?: number; values: { name: string; value: string }[]; /** its source has stopped */ stale: boolean; /** from Bluetooth, which not everybody may see */ air?: true }
 
+/** An address somebody asked for without an answer */
+export interface Vain { address: string; port?: number; transport: string; first: number; last: number }
+
 export interface Host {
   id: string;
   label: string;
@@ -23,6 +26,10 @@ export interface Host {
   maker?: string;
   /** what other systems know about it */
   about?: About[];
+  /** it was only asked for so far, by these hosts, and has never answered. There may be nobody. */
+  unanswered?: true; askedBy?: string[];
+  /** whom it asked for in the last day, outside of the own networks, without an answer */
+  vain?: Vain[];
   kind: HostKind;
   shape: ShapeName;
   /** why it is taken for that */

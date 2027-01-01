@@ -25,6 +25,8 @@ export const hostFact = z.strictObject({
   why: z.string().optional(),
   /** the hardware address is certainly this host's own, and not that of a router in between, as in a DHCP lease */
   sure: z.boolean().optional(),
+  /** hardware addresses of other network ports of the same device */
+  also: z.array(mac).max(16).optional(),
   /** other identities it announces, such as "matter:..." of a smart home device. Another source may know it by one of them. */
   alias: z.array(z.string().min(1).max(100)).max(12).optional(),
 }).refine((f) => f.address || f.mac, "needs an address or a hardware address");

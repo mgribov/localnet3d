@@ -219,7 +219,7 @@ export class Watcher {
   private strangers(): Trouble[] {
     const out: Trouble[] = [];
     for (const h of Object.values(this.hosts)) {
-      if (h.group === INTERNET) continue;
+      if (h.group === INTERNET || h.unanswered) continue;
       const since = Math.max(0, ...h.macs.map((m) => this.learned.macs[m] ?? 0));
       if (since) out.push({ id: `new ${h.macs.find((m) => this.learned.macs[m])}`, type: "new", host: h.id, since, text: `${h.label} is new here` });
       for (const a of h.addresses) { const m = this.learned.moved[a]; if (m && h.macs.includes(m.mac)) out.push({ id: `moved ${a}`, type: "new", host: h.id, since: m.at, text: m.text }); }

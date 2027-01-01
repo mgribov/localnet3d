@@ -48,6 +48,8 @@ export function hostContent(h: Host, scene: Scene, lines: Line[], act: Act, only
       if (h.port) row("Switch port", `${h.port.port}, ${h.port.up ? speedText(h.port.speed) : "no link"}${h.port.errors ? `, ${h.port.errors} errors in the last hour` : ""}`, scene.troubles.some((t) => t.type === "link" && t.host === h.id) ? INK.amber : INK.text);
       if (h.port?.rate) row("On its cable", `${speedText(h.port.rate.in)} in, ${speedText(h.port.rate.out)} out${hidden(h) ? `. ${speedText(hidden(h))} of it is with hosts nobody reports` : ""}`);
       if (h.behind && scene.hosts[h.behind]) row("Reached by", scene.hosts[h.behind]!.label);
+      if (h.unanswered) { row("Answered", "never. Somebody asked for this address, but nothing came back, so there may be nobody"); const who = (h.askedBy ?? []).flatMap((id) => (scene.hosts[id] ? [scene.hosts[id]!.label] : [])); if (who.length) row("Asked for by", who.join(", ")); }
+      if (h.vain?.length) row("No answer", `asked ${h.vain.length === 1 ? "an address" : "addresses"} outside of your networks, where nobody answers: ${h.vain.slice(0, 6).map((v) => `${v.address}${v.port ? ` port ${v.port}` : ""}`).join(", ")}${h.vain.length > 6 ? ` and ${h.vain.length - 6} more` : ""}, last ${ago(scene.at - Math.max(...h.vain.map((v) => v.last)))} ago`);
       row("First seen", `${ago(scene.at - h.first)} ago${h.faded ? `, silent for ${ago(scene.at - h.last)}` : ""}`);
 
 

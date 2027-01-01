@@ -108,6 +108,12 @@ means that **you** don't see it on the map.
 - A capture holds what it holds. One that was made at your router while visitors were there has their addresses in it.
 - Your server always knows them, and so does the log of a proxy. Who doesn't want that can use a VPN or Tor. And visitors know the address of your server.
 
+### Addresses that never answer
+
+Devices ask for more than what is there: a VPN app tries the other addresses of a computer far away, and a phone looks for a server it knew elsewhere. Such addresses outside of your networks stand as outlines in a
+circle of their own, "Never answered", with a tunnel from whoever asks. Their panel says who that was, and the panel of that device lists them. Once one answers, it moves to the other hosts. They go
+after 7 days.
+
 ## The internet
 
 Everything on the internet is behind the ring. **Tab** flies through it, and back, or fly there yourself. Hosts stand together by who owns them, the

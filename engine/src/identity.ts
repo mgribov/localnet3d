@@ -16,6 +16,8 @@ export interface HostSetting {
   sleeper?: boolean;
   /** its Bluetooth address, or the number of a beacon it sends */
   bluetooth?: string;
+  /** other addresses and hardware addresses of the same device */
+  also?: string[];
   /** the link speed it should have, in bits per second */
   link?: number;
 }
@@ -25,7 +27,7 @@ export interface KnownHost { id: string; macs: string[];
   /** the fastest link it had, and on which switch port */
   best?: { port: string; speed: number } | number;
   /** the setting that made it private. It stays so with another address. */
-  hiddenBy?: string; /** other identities it announces */ aliases?: string[]; first: number; last: number }
+  hiddenBy?: string; /** other identities it announces */ aliases?: string[]; /** it has answered or said something itself, and was not only asked for */ spoke?: true; /** ids of those who asked for it, while it hasn't */ asked?: string[]; first: number; last: number }
 
 export interface Entry extends Omit<KnownHost, "macs" | "addresses" | "names" | "kinds" | "aliases"> {
   macs: Set<string>; addresses: Map<string, number>;
@@ -38,6 +40,8 @@ export interface Entry extends Omit<KnownHost, "macs" | "addresses" | "names" | 
 }
 
 const DAY = 86_400_000, RECENT = 600_000;
+/** Addresses outside of the own networks that somebody asked for, and that never answered. */
+export const UNANSWERED = "Never answered";
 export const INTERNET = "Internet", OTHER = "Other local";
 
 export class HostBook {
@@ -77,6 +81,11 @@ export class HostBook {
 
   isHost(address: string): boolean { return isOneHost(address, this.ranges); }
   find(address: string): Entry | undefined { return this.byAddress.get(address); }
+  /** Two that turned out to be one device. */
+  unite(a: Entry, b: Entry): Entry { return a === b ? a : this.join(a, b); }
+  /** Puts together what the settings say is one. */
+  uniteAll(): void { for (const s of this.settings) if (s.also?.length) { const at = (x: string) => this.byMac.get(x.toLowerCase()) ?? this.byAddress.get(x.toLowerCase()); let e = at(s.match) ?? [...this.entries.values()].find((x) => this.setting(x)?.match === s.match); for (const x of s.also) { const o = at(x); if (e && o) e = this.unite(e, o); } } }
+
   /** Notes another identity. The device that said so last has it. */
   name(e: Entry, alias: string): void { const old = this.byAlias.get(alias); if (old === e) return; old?.aliases.delete(alias); if (e.aliases.size >= 24) { const first = e.aliases.values().next().value!; e.aliases.delete(first); this.byAlias.delete(first); } e.aliases.add(alias); this.byAlias.set(alias, e); }
   /** Somebody who is known already, by what is surest first. */
@@ -141,6 +150,7 @@ export class HostBook {
     keep.label ??= drop.label;
     keep.hiddenBy ??= drop.hiddenBy;
     keep.why ??= drop.why;
+    if (drop.spoke) keep.spoke = true;
     this.entries.delete(drop.id);
     this.onJoin(drop.id, keep.id);
     return keep;
@@ -160,7 +170,7 @@ export class HostBook {
       // An address left behind a day ago is history, such as the ones IPv6 makes up for privacy.
       const newest = Math.max(...e.addresses.values());
       for (const [a, t] of e.addresses) if (newest - t > DAY) { e.addresses.delete(a); if (this.byAddress.get(a) === e) this.byAddress.delete(a); }
-      const patience = this.group(e) === INTERNET ? 600_000 : 30 * DAY;
+      const patience = this.group(e) === INTERNET ? 600_000 : this.phantom(e) ? 7 * DAY : 30 * DAY;
       if (now - e.last > patience && !keep(e.id)) { this.remove(e); gone.push(e.id); }
     }
     return gone;
@@ -182,6 +192,9 @@ export class HostBook {
     if (!before) { delete e.hiddenBy; return found; }
     return { ...before, ...found, private: true };
   }
+
+  /** Only asked for so far, at an address outside of the own networks. Nobody may be there at all. */
+  phantom(e: Entry): boolean { return !e.spoke && !e.macs.size && !this.setting(e) && this.group(e) === OTHER; }
 
   /** The addresses it uses at present, best first. */
   current(e: Entry): string[] {

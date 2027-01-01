@@ -38,5 +38,7 @@ export function spanningTree(p: Packet): Hint[] {
   // The sender's own address often is that of a port, so the bridge's is taken from the message.
   c.skip(3);
   c.skip(2 + 6 + 4 + 2);
-  return [{ mac: c.mac(), kind: "network", service: "takes part in the network's spanning tree", from: "Spanning tree", weight: 6 }];
+  const mac = c.mac(), port = p.macFrom;
+  // Ports have addresses next to that of their bridge. Anything else could be somebody who pretends.
+  return [{ mac, ...(port && port !== mac && port.slice(0, 14) === mac.slice(0, 14) && { also: port }), kind: "network", service: "takes part in the network's spanning tree", from: "Spanning tree", weight: 6 }];
 }

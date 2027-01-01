@@ -1,10 +1,10 @@
 /** Turns facts into one picture of the network. It never reads a clock, disk or network itself: time is always passed in. */
 import type { AboutFact, Fact } from "./facts.ts";
 import { Health } from "./health.ts";
-import { HostBook, INTERNET } from "./identity.ts";
+import { HostBook, INTERNET, UNANSWERED } from "./identity.ts";
 import type { GroupSetting, HostSetting, KnownHost } from "./identity.ts";
 import { sortAddresses } from "./addresses.ts";
-import type { About, Host, Layer, Picture, TunnelDetail } from "./picture.ts";
+import type { About, Host, Layer, Picture, TunnelDetail, Vain } from "./picture.ts";
 import { GATE } from "./lines.ts";
 import { Nearby } from "./nearby.ts";
 import { Ports } from "./ports.ts";
@@ -27,6 +27,7 @@ export interface EngineOptions {
 }
 interface Hearing { title: string; staleAfter: number; limits?: string; first?: number; last?: number; failed?: { reason: string; since: number }; staleSince?: number }
 
+const DAY = 86_400_000;
 export class Engine {
   readonly shapes: Shapes;
   readonly book: HostBook;
@@ -41,6 +42,8 @@ export class Engine {
   private started: number | undefined;
   /** host -> source and its id of the device -> what it said last */
   private nearby = new Nearby();
+  /** host -> whom it asked for in vain */
+  private vain = new Map<string, Map<string, Vain>>();
   private settings: HostSetting[];
   private about = new Map<string, Map<string, AboutFact>>();
   /** told when one host turned out to be another */
@@ -56,7 +59,8 @@ export class Engine {
     this.traffic = new Traffic({ stale: (s) => this.stale(s), rank: (s) => { const i = order.indexOf(s); return i < 0 ? 1e6 : i; },
       heard: (s) => this.inputs.get(s)?.last ?? 0, staleAfter: (s) => this.inputs.get(s)?.staleAfter ?? 30_000 });
     this.book.onMove = (address, from, to) => this.health.move(address, from, to);
-    this.book.onJoin = (from, to) => { this.traffic.join(from, to); this.health.join(from, to); const old = this.about.get(from); if (old) { this.about.set(to, new Map([...old, ...(this.about.get(to) ?? [])])); this.about.delete(from); } this.onJoin(from, to); };
+    this.book.onJoin = (from, to) => { this.traffic.join(from, to); this.health.join(from, to); const old = this.about.get(from); if (old) { this.about.set(to, new Map([...old, ...(this.about.get(to) ?? [])])); this.about.delete(from); } for (const e of this.book.entries.values()) if (e.asked?.includes(from)) e.asked = [...new Set(e.asked.map((x) => (x === from ? to : x)))];
+      const asked = this.vain.get(from); if (asked) { this.vain.set(to, new Map([...asked, ...(this.vain.get(to) ?? [])])); this.vain.delete(from); } this.onJoin(from, to); };
   }
 
   private setNow(now: number): void {
@@ -95,8 +99,11 @@ export class Engine {
       this.heard(f.source, now);
       switch (f.fact) {
         case "host": {
-          const e = this.book.see(f.address, f.mac, f.at, f.source, f.kind === "router", f.sure);
+          let e = this.book.see(f.address, f.mac, f.at, f.source, f.kind === "router", f.sure);
           if (!e) break;
+          // One that has an address of its own is a device of its own.
+          for (const m of f.also ?? []) { const port = this.book.see(undefined, m, f.at, f.source); if (port && port !== e && !port.addresses.size) e = this.book.unite(e, port); }
+          e.spoke = true;
           if (f.name) e.names.set(f.source, f.name);
           if (f.kind) { e.kinds.set(f.source, f.kind); if (f.why) e.why = f.why; }
           if (f.maker) e.maker = f.maker;
@@ -116,12 +123,22 @@ export class Engine {
         }
         case "traffic": {
           const a = this.book.see(f.a.address, f.a.mac, f.to, f.source), b = this.book.see(f.b.address, f.b.mac, f.to, f.source);
-          if (a && b) this.traffic.add(f, a.id, b.id, now);
+          if (!a || !b) break;
+          if (f.bytesAB > 0) a.spoke = true;
+          if (f.bytesBA > 0) b.spoke = true;
+          this.traffic.add(f, a.id, b.id, now);
+          for (const [asker, asked, end] of [[a, b, f.b], [b, a, f.a]] as const) if (this.book.phantom(asked) && !this.book.phantom(asker)) {
+            if (!asked.asked?.includes(asker.id)) asked.asked = [...(asked.asked ?? []), asker.id].slice(-8);
+            const list = this.vain.get(asker.id) ?? this.vain.set(asker.id, new Map()).get(asker.id)!, key = `${end.address} ${f.transport} ${end.port ?? ""}`;
+            list.set(key, { address: end.address, ...(end.port !== undefined && { port: end.port }), transport: f.transport, first: list.get(key)?.first ?? f.to, last: f.to });
+            if (list.size > 30) list.delete(list.keys().next().value!);
+          }
           break;
         }
         case "health": {
           const e = this.book.see(f.host, undefined, f.at, f.source);
           if (!e) break;
+          e.spoke = true; // somebody checks it, so it is meant to be there
           if (f.name) e.names.set(f.source, f.name);
           this.health.set(e.id, f);
           break;
@@ -133,6 +150,8 @@ export class Engine {
         }
         case "link": {
           const e = this.book.see(f.address, undefined, f.at, f.source), via = this.book.see(f.behind, undefined, f.at, f.source);
+          if (e) e.spoke = true;
+          if (via) via.spoke = true;
           if (e && via && e !== via) this.links.set(e.id, via.id);
           break;
         }
@@ -162,6 +181,8 @@ export class Engine {
     this.setNow(now);
     this.traffic.tick(now);
     this.nearby.tick(now);
+    this.book.uniteAll();
+    for (const [id, list] of this.vain) { for (const [k, v] of list) if (now - v.last > DAY || [...this.book.entries.values()].some((e) => e.spoke && e.addresses.has(v.address))) list.delete(k); if (!list.size) this.vain.delete(id); }
     this.ports.tick(now);
     const busy = new Set([...this.traffic.pairs.values()].flatMap((p) => [p.a, p.b]));
     for (const id of this.book.forget(now, (h) => this.health.has(h) || busy.has(h) || this.ports.isDevice(h))) { this.links.delete(id); this.about.delete(id); }
@@ -213,7 +234,7 @@ export class Engine {
         id: e.id, label: this.book.label(e), names: this.book.names(e), addresses: sortAddresses(e.addresses.keys()), macs: [...e.macs], madeUp: this.book.madeUp(e),
         ...(e.maker && { maker: e.maker }), kind: this.book.kind(e), shape: setting?.shape ?? this.shapes[this.book.kind(e)], ...(e.why && { why: e.why }), group: this.book.group(e), private: !!setting?.private,
         ...(via && this.book.entries.has(via) && { behind: via }), ...h, serves: this.traffic.serves(e.id), rate: rates.get(e.id) ?? { in: 0, out: 0 },
-        ...(port && { port }), ...this.aboutOf(e.id), first: e.first, last: e.last, faded: this.book.faded(e, this.now), sources: Object.fromEntries(e.sources),
+        ...(port && { port }), ...this.aboutOf(e.id), ...(this.book.phantom(e) && { unanswered: true as const, group: UNANSWERED, askedBy: e.asked ?? [] }), ...(this.vain.has(e.id) && { vain: [...this.vain.get(e.id)!.values()].sort((a, b) => b.last - a.last).slice(0, 12) }), first: e.first, last: e.last, faded: this.book.faded(e, this.now), sources: Object.fromEntries(e.sources),
       };
     }
     // The gate has one check, and it is the one somebody named, or one with a telling name.

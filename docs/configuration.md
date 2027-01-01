@@ -68,6 +68,7 @@ What you know better. `match` is a name, an address or a hardware address.
 | `private` | `true` hides its name: it is shown as "phone 1". Its panel still has everything |
 | `link` | the speed its link should have, in bit/s. It warns when the link is slower |
 | `sleeper` | `true` for a device whose link may be slow while it sleeps |
+| `also` | other addresses or hardware addresses of the same device, such as `["00:00:5e:00:53:07"]`. Then it is one host, and not several |
 | `bluetooth` | its Bluetooth address, or the number of a beacon it sends, to recognize it in the Bluetooth view |
 | `gate` | `true` for an internet host whose checks are about the internet connection itself. Its state then colors the ring |
 

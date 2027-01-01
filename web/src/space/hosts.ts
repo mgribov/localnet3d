@@ -86,7 +86,7 @@ export class HostField {
       const at = places[h.id];
       if (!at) continue;
       const color = stateColor(h), rest = back(h) ? 0.22 : 1, scale = scaleOf(h), size = SHAPES[h.shape].size * scale;
-      if (!h.faded) this.bodies[h.shape].add(at, scale, color, rest);
+      if (!h.faded && !h.unanswered) this.bodies[h.shape].add(at, scale, color, rest);
       this.frames[h.shape].add(at, scale, color, (h.faded ? 0.3 : 1) * rest);
       if (h.state === "down" || h.state === "critical") this.beacons.add([at[0], at[1] + 40, at[2]], [0.28, 80, 0.28], color);
       if (h.state !== "ok" && h.state !== "unwatched") this.warned.push({ at, size: size + 0.9, color });

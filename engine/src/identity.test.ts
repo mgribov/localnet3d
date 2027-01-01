@@ -205,3 +205,15 @@ test("owners of internet hosts, and the check that is the connection itself", ()
   say(usual, T, check("203.0.113.8", "internet"), check("192.168.7.6", "wan"));
   expect([hostBy(usual, "203.0.113.8")!.gate, hostBy(usual, "192.168.7.6")!.gate]).toEqual([true, undefined]);
 });
+
+test("a device with several network ports is one host", () => {
+  const T = 1_800_000_000_000, A = "00:00:5e:00:53:20", B = "00:00:5e:00:53:21", make = (hosts: any[] = [], known: any[] = []) => new Engine({ inputs: [{ id: "x", title: "X", staleAfter: 1e9 }], groups: [{ name: "LAN", ranges: ["10.0.0.0/24"], direct: true }], hosts, known }), at = (more: object): any => ({ fact: "host", source: "x", at: T, sure: true, ...more });
+  const list = (e: Engine) => Object.values(e.picture().hosts).map((h) => [h.label, h.addresses, [...h.macs].sort()]);
+  const e = make(); e.apply([at({ mac: B }), at({ mac: A, address: "10.0.0.2", name: "ap" }), at({ mac: A, also: [B] })], T);
+  expect(list(e)).toEqual([["ap", ["10.0.0.2"], [A, B]]]);
+  e.apply([at({ mac: B })], T + 1); expect(list(e)).toHaveLength(1);
+  expect(list(make([], JSON.parse(JSON.stringify(e.known()))))).toHaveLength(1);
+  const two = make(); two.apply([at({ mac: B, address: "10.0.0.3" }), at({ mac: A, address: "10.0.0.2", also: [B] })], T); expect(list(two)).toHaveLength(2); // with an address of its own, it is another one
+  const said = make([{ match: "10.5.0.9", name: "cloud", also: [B] }]); said.apply([at({ mac: B }), { fact: "health", source: "x", at: T, host: "10.5.0.9", state: "ok", text: "", since: T } as any], T); said.tick(T + 1);
+  expect(list(said)).toEqual([["cloud", ["10.5.0.9"], [B]]]);
+});

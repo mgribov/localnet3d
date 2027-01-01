@@ -35,7 +35,7 @@ const shape = z.strictObject({
   }).prefault({}),
   groups: z.array(z.strictObject({ name: z.string().min(1), ranges: z.array(range).min(1), direct: z.boolean().optional() })).default([]),
   hosts: z.array(z.strictObject({
-    match: z.string().min(1), name: z.string().optional(), kind: z.enum(HOST_KINDS).optional(), private: z.boolean().optional(), sleeper: z.boolean().optional(), link: z.number().positive().optional(), shape: z.enum(SHAPE_NAMES).optional(), gate: z.boolean().optional(), bluetooth: z.string().min(1).max(60).optional(),
+    match: z.string().min(1), name: z.string().optional(), kind: z.enum(HOST_KINDS).optional(), private: z.boolean().optional(), sleeper: z.boolean().optional(), link: z.number().positive().optional(), shape: z.enum(SHAPE_NAMES).optional(), gate: z.boolean().optional(), bluetooth: z.string().min(1).max(60).optional(), also: z.array(z.string().min(1)).max(16).optional(),
   })).default([]),
   /** other shapes for kinds than the usual ones */
   shapes: z.partialRecord(z.enum(HOST_KINDS), z.enum(SHAPE_NAMES)).optional(),
