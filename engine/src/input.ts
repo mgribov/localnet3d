@@ -50,11 +50,17 @@ export interface Prompt {
   say(text: string): void;
 }
 
+/** What setup can do for a source that reaches another computer. */
+export interface Tools {
+  /** A key of its own that can only do one thing there: the file, the line for authorized_keys, and a command that puts it in place. */
+  key(name: string, line: (publicKey: string) => string, login: string): Promise<{ key: string; line: string; install: string }>;
+}
+
 export interface SetupPart<S> {
   /** names such a source often has in DNS, for setup to look up */
   names?: string[];
   find?(network: NetworkView): Promise<Found<S>[]>;
-  ask(prompt: Prompt, start: Partial<S>): Promise<S>;
+  ask(prompt: Prompt, start: Partial<S>, tools?: Tools): Promise<S>;
   /** Tries the settings for real, and says what it can see or what is wrong. */
   test(settings: S): Promise<{ ok: boolean; text: string }>;
 }

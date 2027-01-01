@@ -14,6 +14,8 @@ export interface HostSetting {
   gate?: boolean;
   /** its link may be slow or down while it sleeps */
   sleeper?: boolean;
+  /** its Bluetooth address, or the number of a beacon it sends */
+  bluetooth?: string;
   /** the link speed it should have, in bits per second */
   link?: number;
 }

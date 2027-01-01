@@ -24,6 +24,6 @@ export const me = z.strictObject({
 });
 export type Me = z.infer<typeof me>;
 /** `age` is how old it is, in ms. Those in another room only give their name. */
-export type Person = { id: number; age: number } & (Me | { elsewhere: "live" | "recording"; name: string });
+export type Person = { id: number; age: number } & (Me | { elsewhere: "live" | "recording" | "bluetooth"; name: string });
 /** `gone` have left. `you` comes first, with everybody. */
 export interface People { type: "people"; you?: number; people: Person[]; gone: number[]; full?: true }

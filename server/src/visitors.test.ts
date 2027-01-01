@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { Fact } from "../../engine/src/facts.ts";
 import { ends, follow, up, wait } from "./testing.ts";
-import { Visitors, realAddress } from "./visitors.ts";
+import { Visitors, atHome, realAddress } from "./visitors.ts";
+import { DEMO } from "./settings.ts";
 
 const flow = (a: string, b: string, portB = 443): Fact => ({ fact: "traffic", source: "demo-traffic", at: Date.now(), id: `${a} ${b} ${portB}`, from: Date.now() - 1000, to: Date.now(), a: { address: a, port: 50000 }, b: { address: b, port: portB }, protocol: "TLS", transport: "tcp", bytesAB: 1000, bytesBA: 1000 });
 
@@ -37,3 +38,18 @@ test("nothing that a page gets holds the address of another visitor, also if it 
   expect(JSON.stringify(a.got)).toContain(other);
   ends.push(() => f.ws.terminate());
 });
+
+test("who is at home", () => {
+  const local = (a: string) => a.startsWith("10."), at = (socket: string, real?: string, origin?: string) => atHome(socket, real, origin, local);
+  expect([at("127.0.0.1", undefined, "http://localhost:8420"), at("10.0.0.5"), at("127.0.0.1", "10.0.0.5")]).toEqual([true, true, true]);
+  // The last one is a proxy that doesn't say for whom it asks.
+  expect([at("203.0.113.5", undefined, "https://x"), at("127.0.0.1", "203.0.113.5", "https://x"), at("203.0.113.5", "10.0.0.5"), at("127.0.0.1")]).toEqual([false, false, false, false]);
+});
+test("what is heard over Bluetooth stays at home, unless the settings say otherwise", async () => {
+  for (const [yaml, shared] of [[DEMO, false], [DEMO.replace("together: true", "together: true, bluetooth: true"), true]] as const) {
+    const s = await up(yaml), home = follow(s.live, { origin: s.url }), friend = follow(s.live, { origin: s.url, "x-real-ip": "203.0.113.5" }), silent = follow(s.live);
+    await wait(3200);
+    expect(Object.keys(home.scene!.nearby).length).toBeGreaterThan(5); expect(home.scene!.ears).toHaveLength(2); expect(JSON.stringify(home.scene!.hosts)).toContain("Heard by");
+    for (const p of [friend, silent]) { expect(Object.keys(p.scene!.hosts).length).toBeGreaterThan(30); expect(/thermometer|Heard by|dBm|headphones/.test(JSON.stringify(p.got))).toBe(shared); }
+  }
+}, 15_000);

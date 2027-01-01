@@ -7,7 +7,7 @@ import type { Picture } from "./picture.ts";
 
 export interface Scene extends Picture { places: Places; groups: string[]; /** for the legend */ shapes: Shapes }
 
-const TABLES = ["hosts", "tunnels", "ports", "places"] as const;
+const TABLES = ["hosts", "tunnels", "ports", "places", "nearby"] as const;
 type Table = (typeof TABLES)[number];
 
 export interface Change {
@@ -16,7 +16,7 @@ export interface Change {
   set: Partial<Record<Table, Record<string, any>>>;
   remove: Partial<Record<Table, string[]>>;
   /** sent whole when anything in them changed */
-  whole: Partial<Pick<Scene, "troubles" | "layers" | "groups" | "shapes">>;
+  whole: Partial<Pick<Scene, "troubles" | "layers" | "groups" | "shapes" | "ears">>;
 }
 /** Without `detail`, that line is gone. */
 export interface Detail { type: "detail"; line: string; detail?: LineDetail }
@@ -31,12 +31,12 @@ export class Differ {
   /** The change since the last call. The first call contains everything. */
   next(scene: Scene): Change {
     const change: Change = { type: "change", at: scene.at, set: {}, remove: {}, whole: {} }, seen = new Set<string>();
-    for (const t of TABLES) for (const [id, value] of Object.entries(scene[t])) {
+    for (const t of TABLES) for (const [id, value] of Object.entries(scene[t] ?? {})) {
       const key = `${t} ${id}`, text = JSON.stringify(value);
       seen.add(key);
       if (this.sent.get(key) !== text) { this.sent.set(key, text); (change.set[t] ??= {})[id] = value; }
     }
-    for (const w of ["troubles", "layers", "groups", "shapes"] as const) {
+    for (const w of ["troubles", "layers", "groups", "shapes", "ears"] as const) {
       const text = JSON.stringify(scene[w]);
       seen.add(w);
       if (this.sent.get(w) !== text) { this.sent.set(w, text); (change.whole as any)[w] = scene[w]; }

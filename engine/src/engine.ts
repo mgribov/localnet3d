@@ -6,6 +6,7 @@ import type { GroupSetting, HostSetting, KnownHost } from "./identity.ts";
 import { sortAddresses } from "./addresses.ts";
 import type { About, Host, Layer, Picture, TunnelDetail } from "./picture.ts";
 import { GATE } from "./lines.ts";
+import { Nearby } from "./nearby.ts";
 import { Ports } from "./ports.ts";
 import { USUAL } from "./shapes.ts";
 import type { Shapes } from "./shapes.ts";
@@ -39,6 +40,8 @@ export class Engine {
   private now = 0;
   private started: number | undefined;
   /** host -> source and its id of the device -> what it said last */
+  private nearby = new Nearby();
+  private settings: HostSetting[];
   private about = new Map<string, Map<string, AboutFact>>();
   /** told when one host turned out to be another */
   onJoin: (from: string, to: string) => void = () => {};
@@ -48,6 +51,7 @@ export class Engine {
     this.shapes = { ...USUAL, ...options.shapes };
     const order = options.inputs.map((i) => i.id);
     this.inputs = new Map(options.inputs.map((i) => [i.id, { title: i.title, staleAfter: i.staleAfter, ...(i.limits && { limits: i.limits }) }]));
+    this.settings = options.hosts;
     this.book = new HostBook(options.groups, options.hosts, order, options.known);
     this.traffic = new Traffic({ stale: (s) => this.stale(s), rank: (s) => { const i = order.indexOf(s); return i < 0 ? 1e6 : i; },
       heard: (s) => this.inputs.get(s)?.last ?? 0, staleAfter: (s) => this.inputs.get(s)?.staleAfter ?? 30_000 });
@@ -137,6 +141,7 @@ export class Engine {
           if (e) this.health.remove(e.id, f.source, f.name, f.check);
           break;
         }
+        case "nearby": this.nearby.add(f); break;
         case "packet":
           break; // used by playback
       }
@@ -156,6 +161,7 @@ export class Engine {
   tick(now: number): void {
     this.setNow(now);
     this.traffic.tick(now);
+    this.nearby.tick(now);
     this.ports.tick(now);
     const busy = new Set([...this.traffic.pairs.values()].flatMap((p) => [p.a, p.b]));
     for (const id of this.book.forget(now, (h) => this.health.has(h) || busy.has(h) || this.ports.isDevice(h))) { this.links.delete(id); this.about.delete(id); }
@@ -215,12 +221,19 @@ export class Engine {
     for (const h of outside) { const o = h.addresses.map(this.owner).find((x) => x); if (o) h.owner = o; }
     const gate = outside.find((h) => this.book.setting(this.book.entries.get(h.id)!)?.gate) ?? outside.find((h) => h.state !== "unwatched" && h.names.some((n) => /^(internet|wan|isp|uplink)$/i.test(n)) && this.book.setting(this.book.entries.get(h.id)!)?.gate !== false);
     if (gate) gate.gate = true;
-    const layers = this.layers();
+    const layers = this.layers(), air = this.nearby.picture((s) => this.stale(s), Object.values(hosts).filter((h) => h.group !== INTERNET), (ids) => {
+      const s = this.settings.find((x) => x.bluetooth && ids.includes(x.bluetooth.toLowerCase())), m = s?.match.toLowerCase();
+      return m === undefined ? undefined : Object.values(hosts).find((h) => h.addresses.includes(m) || h.macs.includes(m) || h.names.some((n) => n.toLowerCase() === m || n.toLowerCase().split(".")[0] === m))?.id;
+    });
+    for (const n of Object.values(air.nearby)) {
+      const h = n.host ? hosts[n.host] : undefined, title = (id: string) => air.ears.find((e) => e.id === id)?.title ?? "";
+      if (h) h.about = [...(h.about ?? []), { source: n.heard[0]!.ear.split(" ")[0]!, ...(n.model && { model: n.model }), values: [{ name: "Heard by", value: n.heard.map((x) => `${title(x.ear)}${x.rssi === undefined ? "" : `, ${x.rssi} dBm`}`).join("; ") }, ...(n.name ? [{ name: "Calls itself", value: n.name }] : []), ...n.values], stale: n.heard.every((x) => air.ears.find((e) => e.id === x.ear)?.stale), air: true }];
+    }
     const expected = (id: string) => {
       const e = this.book.entries.get(id)!, s = this.book.setting(e);
       const port = onPort.get(id), best = typeof e.best === "object" && port && e.best.port === `${port.device} ${port.port}` ? e.best.speed : undefined;
       return s?.sleeper ? undefined : s?.link ?? best;
     };
-    return { at: this.now, hosts, tunnels, ports, troubles: findTrouble(hosts, layers, expected, this.now, this.slowSince), layers };
+    return { at: this.now, hosts, tunnels, ports, troubles: findTrouble(hosts, layers, expected, this.now, this.slowSince), layers, ...air };
   }
 }

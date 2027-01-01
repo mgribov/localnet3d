@@ -18,12 +18,12 @@ const home = (): Home => ({
     { id: "plug", name: "P1", name_by_user: "Desk plug", manufacturer: "Maker", model: "P1", sw_version: "1.0.2", area_id: "a1", identifiers: [["matter", `deviceid_${HOMEID}-MatterNodeDevice`], ["matter", "serial_x"]], connections: [] },
     { id: "tv", name: "TV 1", connections: [["mac", "00-00-5E-00-53-0A"], ["bluetooth", MAC]], identifiers: [["x", "1"]] },
     { id: "printer", name: "printer1", configuration_url: "http://10.0.0.20/index.html", connections: [] },
-    { id: "bulb behind a hub", name: "bulb" }, { id: "add-on", entry_type: "service", configuration_url: "http://10.0.0.9" }, { id: "off", disabled_by: "user", connections: [["mac", MAC]] },
+    { id: "bulb behind a hub", name: "bulb" }, { id: "hygro", name: "Tag 1", manufacturer: "Maker", connections: [["bluetooth", "00:00:5E:00:53:0F"]] }, { id: "hci", name: "hci0 (00:00:5E:00:53:0E)", connections: [["bluetooth", "00:00:5E:00:53:0E"]] }, { id: "add-on", entry_type: "service", configuration_url: "http://10.0.0.9" }, { id: "off", disabled_by: "user", connections: [["mac", MAC]] },
   ],
   entities: [entity("switch.p", "plug"), entity("sensor.w", "plug"), entity("sensor.e", "plug", { original_name: "Today" }), entity("sensor.v", "plug"), entity("switch.led", "plug", { entity_category: "config" }), entity("update.p", "plug"), entity("binary_sensor.door", "plug"), entity("person.x", "plug"), entity("lock.l", "plug"), entity("device_tracker.t", "plug"),
-    entity("media_player.tv", "tv"), entity("sensor.ink", "printer", { platform: "ipp", original_name: "Black ink" }), entity("sensor.hidden", "plug", { hidden_by: "user" }), entity("sensor.off", "plug", { disabled_by: "user" })],
+    entity("media_player.tv", "tv"), entity("sensor.t", "hygro"), entity("sensor.r", "hygro"), entity("sensor.h", "hci"), entity("sensor.ink", "printer", { platform: "ipp", original_name: "Black ink" }), entity("sensor.hidden", "plug", { hidden_by: "user" }), entity("sensor.off", "plug", { disabled_by: "user" })],
   states: [state("switch.p", "on"), state("sensor.w", "45.27", { device_class: "power", unit_of_measurement: "W" }), state("sensor.e", "0.3", { device_class: "energy", unit_of_measurement: "kWh" }), state("sensor.v", "unknown", { device_class: "temperature" }), state("switch.led", "on"), state("update.p", "on", { installed_version: "1.0.2", latest_version: "1.1" }),
-    state("binary_sensor.door", "on", { device_class: "door" }), state("person.x", "home", { latitude: 1 }), state("lock.l", "unlocked"), state("device_tracker.t", "not_home", { latitude: 1.5, longitude: 2 }), state("media_player.tv", "unavailable"), state("sensor.ink", "40", { unit_of_measurement: "%" }), state("sensor.hidden", "5", { device_class: "power" })],
+    state("binary_sensor.door", "on", { device_class: "door" }), state("person.x", "home", { latitude: 1 }), state("lock.l", "unlocked"), state("device_tracker.t", "not_home", { latitude: 1.5, longitude: 2 }), state("media_player.tv", "unavailable"), state("sensor.t", "21.44", { device_class: "temperature", unit_of_measurement: "°C" }), state("sensor.r", "-71", { device_class: "signal_strength", unit_of_measurement: "dBm" }), state("sensor.h", "1"), state("sensor.ink", "40", { unit_of_measurement: "%" }), state("sensor.hidden", "5", { device_class: "power" })],
 });
 
 /** A stand-in for Home Assistant. `asked` is everything it was told. */
@@ -59,11 +59,14 @@ test("other answers are named", async () => {
   await expect(Talk.open((await fake("web page")).url, "x")).rejects.toThrow(/not like Home Assistant|no connection/);
   await expect(ha.setup.test({ url: (await fake("no list")).url, token: "right-token", seconds: 15 })).rejects.toThrow(/without a list/);
   await expect(Talk.open("http://127.0.0.1:1", "x")).rejects.toThrow(/nothing answers/);
-  expect((await ha.setup.test({ url: (await fake()).url, token: "right-token", seconds: 15 })).text).toBe("knows 6 devices, and 3 of them can be recognized on a network");
+  expect((await ha.setup.test({ url: (await fake()).url, token: "right-token", seconds: 15 })).text).toBe("knows 8 devices, and 3 of them can be recognized on a network");
 });
 
 describe("what it says of a device", () => {
-  const all = abouts(home(), "ha", T), of = (id: string) => all.find((f) => f.id === id)!;
+  const facts = abouts(home(), "ha", T), all = facts.flatMap((f) => (f.fact === "about" ? [f] : [])), of = (id: string) => all.find((f) => f.id === id)!;
+  test("a Bluetooth sensor is heard by Home Assistant, and its own adapter isn't", () => {
+    expect(facts.filter((f) => f.fact === "nearby")).toEqual([{ fact: "nearby", source: "ha", at: T, ear: "Home Assistant", address: "00:00:5e:00:53:0f", kind: "sensor", rssi: -71, name: "Tag 1", maker: "Maker", values: [{ name: "Temperature", value: "21.4 °C" }, { name: "Signal", value: "-71 dBm" }] }]);
+  });
   test("name, room, model, firmware and measurements", () => {
     for (const f of all) expect(fact.safeParse(f).success).toBe(true);
     expect(of("plug")).toEqual({ fact: "about", source: "ha", at: T, id: "plug", alias: [`matter:${HOMEID.toLowerCase()}`], name: "Desk plug", given: true, kind: "home", why: "Home Assistant has it as a switch", maker: "Maker", model: "P1", room: "Office", version: "1.0.2", update: "1.1", values: [{ name: "Switch", value: "on" }, { name: "Power", value: "45.3 W" }, { name: "Today", value: "0.3 kWh" }] });

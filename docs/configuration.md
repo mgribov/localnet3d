@@ -43,6 +43,7 @@ inputs:
 | `password` | none | scrambled. Only setup can make it |
 | `https` | off | `true` encrypts the page with a certificate that localnet3d makes and renews itself. Browsers warn once |
 | `together` | `false` | `true` lets people who look at the page at the same time see each other in it, as small balls with a name. At most 16 |
+| `bluetooth` | `false` | `true` shows the Bluetooth view to visitors from the internet, too. Otherwise only at home |
 | `certificate`, `key` | none | files with a certificate of your own. They go together |
 
 ## groups
@@ -67,6 +68,7 @@ What you know better. `match` is a name, an address or a hardware address.
 | `private` | `true` hides its name: it is shown as "phone 1". Its panel still has everything |
 | `link` | the speed its link should have, in bit/s. It warns when the link is slower |
 | `sleeper` | `true` for a device whose link may be slow while it sleeps |
+| `bluetooth` | its Bluetooth address, or the number of a beacon it sends, to recognize it in the Bluetooth view |
 | `gate` | `true` for an internet host whose checks are about the internet connection itself. Its state then colors the ring |
 
 ## Shapes
@@ -185,6 +187,25 @@ user for it that isn't an administrator.
 behind a hub, such as Zigbee bulbs, aren't on the network themselves and don't show.
 
 **What stays there:** who is at home, doors, locks, movement, places, cameras' pictures and what somebody watches. Everybody who may open the page sees the rest.
+
+### bluetooth: what is nearby
+
+A Linux computer with a Bluetooth adapter listens, over SSH, with a key that can do nothing else. Several of them are several sources. It needs the packages `bluez` and `tcpdump`, and the login
+has to be root. Setup makes the key, and shows the command that puts it in place.
+
+| Setting | Default | |
+|---|---|---|
+| `ssh` | needed | such as `root@router3`. The computer localnet3d runs on works too, as `root@localhost` |
+| `key` | none | made by setup |
+| `place` | name of the computer | what to call the place |
+
+- **Take an adapter that isn't used for anything else.** Everything it handles comes along, and is thrown away here. If it was off, it is switched off again afterwards.
+- It looks for Bluetooth low energy devices, which sends short questions to them. Older devices that only speak classic Bluetooth aren't heard.
+- **Not possible:** seeing who is connected with whom. That takes a special receiver.
+- Sensors that Home Assistant hears come from the source `homeassistant`.
+
+**Phones** change their address every few minutes, so that nobody can follow them. To recognize yours, let it send a beacon, such as with "BLE Transmitter" in the app of Home Assistant for Android,
+and write its number down: `{ match: phone2, bluetooth: 00010203-0405-0607-0809-0a0b0c0d0e0f }`. The panel of the beacon shows it.
 
 ### leases: names from your DHCP server
 

@@ -1,5 +1,6 @@
 /** What the page gets: the network at one moment, as plain JSON. */
 import type { HostKind, State } from "./facts.ts";
+import type { Ear, Near } from "./nearby.ts";
 import type { ShapeName } from "./shapes.ts";
 import type { Kind } from "./kinds.ts";
 
@@ -8,7 +9,7 @@ export interface Check { name: string; state: State; text: string; since: number
 export interface Serves { port: number; transport: string; protocol: string; kind: Kind; clients: number; /** its source has stopped */ stale: boolean }
 export interface Rate { in: number; out: number }
 
-export interface About { source: string; room?: string; model?: string; version?: string; update?: string; away?: number; values: { name: string; value: string }[]; /** its source has stopped */ stale: boolean }
+export interface About { source: string; room?: string; model?: string; version?: string; update?: string; away?: number; values: { name: string; value: string }[]; /** its source has stopped */ stale: boolean; /** from Bluetooth, which not everybody may see */ air?: true }
 
 export interface Host {
   id: string;
@@ -139,6 +140,9 @@ export interface Layer {
 }
 
 export interface Picture {
+  /** where Bluetooth is listened for, and what is heard */
+  ears: Ear[];
+  nearby: Record<string, Near>;
   at: number;
   hosts: Record<string, Host>;
   tunnels: Record<string, Tunnel>;

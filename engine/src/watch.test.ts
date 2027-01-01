@@ -6,7 +6,7 @@ import type { Happening } from "./watch.ts";
 
 const DAY = 86_400_000, MIN = 60_000, T = Math.floor(1_800_000_000_000 / DAY) * DAY, M = 1e6;
 const host = (id: string, more: Partial<Host> = {}): Host => ({ id, label: id, names: [], addresses: [`10.0.0.${id.length}`], macs: [], group: "LAN", state: "ok", kind: "computer", private: false, faded: false, checks: [], serves: [], sources: { x: 1 }, first: 0, last: 0, ...more }) as Host;
-const picture = (hosts: Host[], more: Partial<Picture> = {}): Picture => ({ at: 0, hosts: Object.fromEntries(hosts.map((h) => [h.id, h])), tunnels: {}, ports: {}, troubles: [], layers: [{ source: "x", title: "X", state: "live", since: 0, behind: 0 }], ...more });
+const picture = (hosts: Host[], more: Partial<Picture> = {}): Picture => ({ at: 0, hosts: Object.fromEntries(hosts.map((h) => [h.id, h])), tunnels: {}, ports: {}, troubles: [], ears: [], nearby: {}, layers: [{ source: "x", title: "X", state: "live", since: 0, behind: 0 }], ...more });
 const A = host("pc", { macs: ["00:00:5e:00:53:01"] }), B = host("nas2", { macs: ["00:00:5e:00:53:02"] }), LINE = "pc|nas2";
 const texts = (l: Happening[]) => l.map((e) => `${e.over ? "over: " : ""}${e.text}`);
 

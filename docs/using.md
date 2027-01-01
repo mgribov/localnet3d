@@ -34,6 +34,7 @@ the groups. In a recording, moving hosts only lasts until it is closed.
 | M | show the others: look here |
 | H | events of the last 7 days |
 | O | play a capture |
+| B | Bluetooth nearby, and back |
 | J | joystick: what its buttons do, and which way round it is |
 | Esc | close |
 | ? | help, with all shapes and colors |
@@ -118,6 +119,16 @@ The ring has the color of your internet connection, if your monitoring checks th
 
 Owners come from a list that is fetched once a month, about 7 MB, from [DB-IP](https://db-ip.com). No address is ever looked up online. `owners: false`
 in the settings stops it.
+
+## Bluetooth nearby
+
+With a source for it, **B** or "Bluetooth nearby" on the left opens a view of its own. In the middle of each circle is a place that listens, and around it is what it hears: closer means a stronger
+signal, which is no distance in meters, because walls and pockets weaken it. What is silent for 3 minutes goes. **B** leads back.
+
+If a device is certainly one of your network, by its address, its name or a beacon, the panels on both sides say so.
+
+Most of what is heard belongs to neighbors and people who walk by. So nothing of it is stored, addresses are never shown, nobody is followed through changing addresses, and visitors from the internet don't
+get this view, unless the settings say `bluetooth: true`.
 
 ## What it notices by itself
 

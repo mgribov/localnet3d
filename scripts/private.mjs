@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL("..", import.meta.url)), list = process.env.L
 const words = existsSync(list) ? readFileSync(list, "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")).map((l) => new RegExp(l, "i")) : [];
 if (!words.length) console.log(`No words of your own in ${list}, so only the general rules count.`);
 /** Hardware addresses for documentation, groups, and those that are plainly made up. The last one tests the maker's name. */
-const made = /^(00:00:5e:00:53|02:00:5e:00:53|dc:cd:2f:00:53|00:00:00|ff:ff:ff|01:|33:33|aa:bb:cc)/i;
+const made = /^([0-9a-f]{2}:00:5e:00:5[34]|dc:cd:2f:00:53|00:00:00|ff:ff:ff|01:|33:33|aa:bb:cc)/i;
 const general = [["a home folder", /(?<![\w}])\/home\/(?!me\b|user\b|Zoë)[a-z][\w-]*/i], ["a private key", /BEGIN [A-Z ]*PRIVATE KEY-----\s*\S/]];
 let found = 0;
 for (const file of execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean)) {

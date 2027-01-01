@@ -180,6 +180,9 @@ export class Runner {
   /** Back to the usual arrangement, for everybody. */
   arrange(): void { this.places = {}; this.gone.clear(); this.scene(); this.save(); }
 
+  /** Without what is heard over Bluetooth: it is mostly about neighbors, and about who is at home. */
+  static indoors(s: Scene): Scene { return !s.ears.length && !Object.keys(s.nearby).length ? s : { ...s, ears: [], nearby: {}, layers: s.layers, hosts: Object.fromEntries(Object.entries(s.hosts).map(([id, h]) => { const rest = h.about?.filter((a) => !a.air); if (!h.about || rest!.length === h.about.length) return [id, h]; const { about: _, ...own } = h; return [id, rest!.length ? { ...own, about: rest! } : own]; })) }; }
+
   /** Lets the internet hosts choose their places again, once it is known who owns them. */
   regroup(): void { this.places = Object.fromEntries(Object.entries(this.places).filter(([id, p]) => p[2] < BEYOND || id.startsWith(MOVED))); }
 

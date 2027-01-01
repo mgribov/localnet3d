@@ -1,5 +1,6 @@
 /** Everything the engine knows arrives as facts. Inputs make them; nothing else in the project knows where they came from. */
 import { z } from "zod";
+import { NEAR_KINDS } from "./nearby.ts";
 
 export const HOST_KINDS = ["router", "web", "server", "storage", "network", "computer", "phone", "media", "printer", "home", "camera", "internet", "unknown"] as const;
 export type HostKind = (typeof HOST_KINDS)[number];
@@ -75,10 +76,18 @@ export const aboutFact = z.strictObject({
   values: z.array(z.strictObject({ name: z.string(), value: z.string() })).max(12),
 }).refine((f) => f.address || f.mac || f.alias?.length, "needs something to recognize the device by");
 
+/** Something is heard over Bluetooth, by an ear at some place. Without an address, the ear only says that it listens. */
+export const nearbyFact = z.strictObject({
+  ...base, fact: z.literal("nearby"), /** the name of the place */ ear: z.string().min(1).max(60), address: mac.optional(),
+  /** the address is made up, and will be another one soon */ changing: z.boolean().optional(),
+  rssi: z.number().min(-127).max(20).optional(), name: z.string().min(1).max(60).optional(), maker: z.string().min(1).max(60).optional(), kind: z.enum(NEAR_KINDS).optional(),
+  beacon: z.string().max(60).optional(), model: z.string().max(60).optional(), room: z.string().max(60).optional(), values: z.array(z.strictObject({ name: z.string(), value: z.string() })).max(12).optional(),
+});
+
 /** The source no longer has this check, or with `check: ""` the host's own state, or without `check` everything under that name. */
 export const goneFact = z.strictObject({ ...base, fact: z.literal("gone"), host: address, name: z.string().optional(), check: z.string().optional() });
 
-export const fact = z.discriminatedUnion("fact", [hostFact, trafficFact, packetFact, healthFact, portFact, linkFact, goneFact, aboutFact]);
+export const fact = z.discriminatedUnion("fact", [hostFact, trafficFact, packetFact, healthFact, portFact, linkFact, goneFact, aboutFact, nearbyFact]);
 
 export type End = z.infer<typeof end>;
 export type HostFact = z.infer<typeof hostFact>;
@@ -87,6 +96,7 @@ export type PacketFact = z.infer<typeof packetFact>;
 export type HealthFact = z.infer<typeof healthFact>;
 export type PortFact = z.infer<typeof portFact>;
 export type LinkFact = z.infer<typeof linkFact>;
+export type NearbyFact = z.infer<typeof nearbyFact>;
 export type AboutFact = z.infer<typeof aboutFact>;
 export type GoneFact = z.infer<typeof goneFact>;
 export type Fact = z.infer<typeof fact>;

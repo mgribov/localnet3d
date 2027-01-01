@@ -11,7 +11,8 @@ import { openEar } from "../../inputs/lib/ear.ts";
 import type { EarSettings } from "../../inputs/lib/ear.ts";
 import { decode } from "../../inputs/lib/packets.ts";
 import { FOLDER } from "../../server/src/settings.ts";
-import { earKey } from "./key.ts";
+import { earKey, ownKey } from "./key.ts";
+import type { Tools } from "../../engine/src/input.ts";
 import { lookup, reverse } from "node:dns/promises";
 import { connect } from "node:net";
 import { networkInterfaces } from "node:os";
@@ -26,6 +27,8 @@ export interface Net {
   hear(ear: EarSettings, ranges: string[]): Promise<{ ok: boolean; text: string }>;
   /** a key that can only listen, and the line that allows it on the other computer */
   key(port: string): Promise<{ key: string; line: string }>;
+  /** for sources that reach another computer */
+  tools?: Tools;
   /** the router this computer uses, and whether that is only the inside of a virtual machine */
   router(): { address?: string; /** its hardware address, by which a network is recognized */ mac?: string; virtual: boolean };
   /** network ports to listen on */
@@ -68,6 +71,7 @@ export const net: Net = {
   look,
   hear: (ear, ranges) => discover.setup.test({ ranges, ear, ask: false, again: 10 }),
   key: (port) => earKey(FOLDER, port),
+  tools: { key: (name, line, login) => ownKey(FOLDER, name, line, login) },
   router() {
     try {
       const row = readFileSync("/proc/net/route", "utf8").split("\n").map((l) => l.split("\t")).find((f) => f[1] === "00000000" && f[2] !== "00000000");

@@ -55,7 +55,8 @@ export function hostContent(h: Host, scene: Scene, lines: Line[], act: Act, only
         rule();
         y += 22;
         write(g, `${titles.get(a.source) ?? a.source}${a.stale ? ", old" : ""}`, 18, y, { size: 14, color: a.stale ? INK.gray : INK.cyan });
-        if (a.away !== undefined) row("Reachable", `no, for ${ago(scene.at - a.away)}`, INK.amber);
+        // It can be there twice, by two ways. As long as one of them works, it is reachable.
+        if (a.away !== undefined && h.about!.every((o) => o.source !== a.source || o.air || o.away !== undefined)) row("Reachable", `no, for ${ago(scene.at - a.away)}`, INK.amber);
         if (a.room) row("Room", a.room);
         if (a.model) row("Model", a.model);
         if (a.version || a.update) row("Firmware", [a.version, a.update && (a.update === "waiting" ? "an update is waiting" : `${a.update} is waiting`)].filter(Boolean).join(", "));

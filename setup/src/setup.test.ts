@@ -13,6 +13,7 @@ import { printable } from "../../engine/src/text.ts";
 import { readAnswers } from "./answers.ts";
 import { addressesOf, change, setup } from "./setup.ts";
 import { known } from "./known.ts";
+import bluetooth from "../../inputs/bluetooth/index.ts";
 import { Store } from "../../server/src/store.ts";
 import type { Answers } from "./setup.ts";
 
@@ -230,6 +231,11 @@ describe("setup", () => {
     expect(text).not.toMatch(/long enough/);
     expect(parseSettings(text).page).toMatchObject({ address: "0.0.0.0", https: true, password: expect.stringMatching(/^scrypt:/) });
   });
+});
+
+test("a source with a key of its own gets one, and the command that puts it in place is shown", async () => {
+  const said: string[] = [], got = await bluetooth.setup.ask({ text: async (q, i) => (/login/.test(q) ? "root@router" : i ?? ""), secret: async () => "", choose: async (_, c) => c[0]!.value, yes: async () => true, say: (t) => void said.push(t) }, {}, { key: async (name, line, login) => ({ key: `/k/${name}`, line: line("ssh-ed25519 AAAA x"), install: `put it on ${login}` }) });
+  expect(got).toEqual({ ssh: "root@router", key: "/k/bluetooth", place: "router" }); expect(said.join("\n")).toMatch(/restrict,command=[\s\S]*put it on root@router/);
 });
 
 describe("a later run shows what can be changed", () => {

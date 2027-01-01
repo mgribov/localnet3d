@@ -40,7 +40,7 @@ export class Together {
     for (const id of gone) to.said.delete(id);
     for (const p of this.people.values()) {
       if (p === to || !p.last) continue;
-      const near = p.last.room === (to.last?.room ?? ""), about = near ? p.last : { elsewhere: p.last.room ? "recording" as const : "live" as const, name: p.last.name }, text = JSON.stringify(about);
+      const near = p.last.room === (to.last?.room ?? ""), about = near ? p.last : { elsewhere: p.last.room === "bluetooth" ? "bluetooth" as const : p.last.room ? "recording" as const : "live" as const, name: p.last.name }, text = JSON.stringify(about);
       if (to.said.get(p.id) === text) continue;
       to.said.set(p.id, text);
       people.push({ id: p.id, age: Math.max(0, this.now() - p.at), ...about });

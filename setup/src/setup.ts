@@ -1,6 +1,6 @@
 /** The questions of `localnet3d setup`. It has no terminal or network of its own: both are passed in. */
 import { inRange, toNumber, toRange } from "../../engine/src/addresses.ts";
-import type { Found, InputModule, NetworkView, Prompt } from "../../engine/src/input.ts";
+import type { Found, InputModule, NetworkView, Prompt, Tools } from "../../engine/src/input.ts";
 import { SettingsError } from "../../server/src/settings.ts";
 import { hashPassword } from "../../server/src/login.ts";
 import { HOST_KINDS } from "../../engine/src/facts.ts";
@@ -115,7 +115,7 @@ async function look(prompt: Prompt, net: Net, modules: InputModule[], old: Answe
 }
 
 /** Adds, changes and removes sources. */
-async function sources(prompt: Prompt, modules: InputModule[], old: Answers, found: Seen["found"]): Promise<Answers> {
+async function sources(prompt: Prompt, modules: InputModule[], old: Answers, found: Seen["found"], tools: Tools | undefined): Promise<Answers> {
   const answers: Answers = { ...old, inputs: [...(old.inputs ?? [])] };
   for (;;) {
     const have: NonNullable<Answers["inputs"]> = answers.inputs!.filter((i) => i.type !== "discover"), choices = [
@@ -127,8 +127,8 @@ async function sources(prompt: Prompt, modules: InputModule[], old: Answers, fou
     const pick: any = await prompt.choose<any>(have.length ? `Sources so far: ${have.map((i) => i.id).join(", ")}` : "No sources yet", [{ name: "Done, continue", value: undefined }, ...choices]);
     if (!pick) break;
     if (pick.remove) { answers.inputs = answers.inputs!.filter((i) => i.id !== pick.remove); continue; }
-    if (pick.change) { const { id: _, type: __, ...start } = pick.change; await add(prompt, pick.m, without(start, pick.m.secrets), answers, pick.change); continue; }
-    if (await add(prompt, pick.m, pick.start, answers) && pick.f) found.set(pick.m, found.get(pick.m)!.filter((f) => f !== pick.f));
+    if (pick.change) { const { id: _, type: __, ...start } = pick.change; await add(prompt, pick.m, without(start, pick.m.secrets), answers, tools, pick.change); continue; }
+    if (await add(prompt, pick.m, pick.start, answers, tools) && pick.f) found.set(pick.m, found.get(pick.m)!.filter((f) => f !== pick.f));
   }
   return answers;
 }
@@ -191,7 +191,7 @@ export async function setup(prompt: Prompt, net: Net, modules: InputModule[], ol
   prompt.say("\n3 of 5: where the data comes from");
   // Only Enter never turns an earlier no into a yes.
   const seen = await look(prompt, net, modules, answers, ear, old.inputs ? !!before?.ask : true, routerOf(answers));
-  answers = await sources(prompt, modules, seen.answers, seen.found);
+  answers = await sources(prompt, modules, seen.answers, seen.found, net.tools);
   prompt.say("\n4 of 5: the devices");
   answers = await owners(prompt, await people(prompt, answers, seen.devices));
   prompt.say("\n5 of 5: the page");
@@ -216,7 +216,7 @@ export async function change(prompt: Prompt, net: Net, modules: InputModule[], o
       }
     },
     async together() { answers = await together(prompt, answers); },
-    async sources() { answers = await sources(prompt, modules, answers, found); },
+    async sources() { answers = await sources(prompt, modules, answers, found, net.tools); },
     async devices() {
       if (!devices.length) prompt.say("  No devices are known yet. Look for them first, or give names to hide.");
       answers = await people(prompt, answers, devices);
@@ -226,7 +226,7 @@ export async function change(prompt: Prompt, net: Net, modules: InputModule[], o
       devices = [...seen.devices, ...devices.filter((d) => !seen.devices.some((x) => (d.mac && x.mac === d.mac) || (d.address && x.address === d.address)))];
       if (!seen.yes) return; // what it may do while it runs is another question
       answers = seen.answers; found = seen.found;
-      if ([...found.values()].flat().length) answers = await sources(prompt, modules, answers, found);
+      if ([...found.values()].flat().length) answers = await sources(prompt, modules, answers, found, net.tools);
     },
     async find() {
       const near = direct(answers), ear = await listen(prompt, net, near, virtual, discovery(answers)?.ear);
@@ -268,11 +268,11 @@ export async function change(prompt: Prompt, net: Net, modules: InputModule[], o
 }
 
 /** Asks for one source and tries it, until it works or the person gives up. */
-async function add(prompt: Prompt, m: InputModule, start: object, answers: Answers, /** the one it takes the place of */ instead?: { id: string; type: string }): Promise<boolean> {
+async function add(prompt: Prompt, m: InputModule, start: object, answers: Answers, tools: Tools | undefined, /** the one it takes the place of */ instead?: { id: string; type: string }): Promise<boolean> {
   for (;;) {
     let settings: any, result: { ok: boolean; text: string };
     try {
-      settings = await m.setup.ask(prompt, start);
+      settings = await m.setup.ask(prompt, start, tools);
       result = await m.setup.test(settings);
     } catch (e) {
       const issues = (e as { issues?: { path: PropertyKey[]; message: string }[] }).issues;

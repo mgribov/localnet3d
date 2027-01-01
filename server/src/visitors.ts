@@ -16,10 +16,19 @@ export function realAddress(socket: string | undefined, header: string | string[
   return own && loopback(own) && /^[0-9a-f.:]{3,45}$/.test(said) ? said : own || undefined;
 }
 
+/**
+ * Whether somebody is at home: on this computer or in an own network. A proxy has to say for whom it asks. One that doesn't is noticed, because browsers always
+ * tell a live connection which page it belongs to, and then counts as the internet.
+ */
+export function atHome(socket: string | undefined, real: string | string[] | undefined, origin: string | undefined, local: (a: string) => boolean): boolean {
+  const a = realAddress(socket, real);
+  return !!a && (loopback(a) ? origin !== undefined : local(a));
+}
+
 export class Visitors {
   /** address -> how many pages it has open, and when the last one closed */
   private seen = new Map<string, { open: number; left: number }>();
-  private local: (a: string) => boolean;
+  readonly local: (a: string) => boolean;
   private port: number;
   constructor(ranges: string[], /** of the page */ port: number) { const own = ranges.flatMap((r) => toRange(r) ?? []); this.local = (a) => isPrivate(a) || own.some((r) => inRange(a, r)); this.port = port; }
 

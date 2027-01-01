@@ -14,7 +14,7 @@ type Settings = z.infer<typeof settings>;
 export default defineInput<Settings>({
   type: "demo",
   title: "Demo",
-  provides: ["host", "traffic", "health", "link", "port", "about"],
+  provides: ["host", "traffic", "health", "link", "port", "about", "nearby"],
   mode: "live",
   staleAfter: 15_000,
   settings: settings as unknown as z.ZodType<Settings>,
@@ -28,7 +28,7 @@ export default defineInput<Settings>({
         if (s.fail) throw new Error(s.fail);
         if (net.trouble.has("input-stops")) return;
         const at = now();
-        if (plays("traffic")) emit([...net.hosts(id, at), ...net.traffic(id, at), ...net.about(id, at)]);
+        if (plays("traffic")) emit([...net.hosts(id, at), ...net.traffic(id, at), ...net.about(id, at), ...net.nearby(id, at)]);
         if (plays("health")) emit(net.health(id, at, start));
         if (plays("switch")) emit(net.ports(id, at, totals));
       }),

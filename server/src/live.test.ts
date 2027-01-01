@@ -4,12 +4,12 @@ import { follow, up, wait } from "./testing.ts";
 
 describe("live connection", () => {
   test("changes always add up to the present scene", async () => {
-    const s = await up(), page = follow(s.live);
+    const s = await up(), page = follow(s.live, { origin: s.url });
     await wait(3400);
     s.runner.control("host-down", true);
     s.runner.control("new-device", true);
     await wait(3200);
-    const late = follow(s.live);
+    const late = follow(s.live, { origin: s.url });
     await wait(700);
     const now = s.runner.scene(), strip = (x: Scene) => JSON.parse(JSON.stringify({ ...x, at: 0, hosts: Object.fromEntries(Object.entries(x.hosts).map(([k, h]) => [k, { ...h, last: 0, sources: {} }])), tunnels: Object.keys(x.tunnels).sort() }));
     expect(page.got.length).toBeGreaterThan(2);
@@ -21,7 +21,7 @@ describe("live connection", () => {
   }, 12_000);
 
   test("a page that asks again gets everything", async () => {
-    const s = await up(), page = follow(s.live);
+    const s = await up(), page = follow(s.live, { origin: s.url });
     await wait(300);
     page.ws.send(JSON.stringify({ type: "again" }));
     page.ws.send("nonsense");
@@ -30,7 +30,7 @@ describe("live connection", () => {
   });
 
   test("the details of watched lines, until they aren't watched any more", async () => {
-    const s = await up(), page = follow(s.live), details = () => page.got.filter((m: any) => m.type === "detail") as any[];
+    const s = await up(), page = follow(s.live, { origin: s.url }), details = () => page.got.filter((m: any) => m.type === "detail") as any[];
     await wait(300);
     const line = Object.values(page.scene!.tunnels).find((t) => t.kind === "files" || t.kind === "other" || t.count > 0)!.id;
     page.ws.send(JSON.stringify({ type: "watch", lines: [line, "gone|away", 7, null] }));

@@ -7,9 +7,9 @@ import type { Stage } from "../space/stage.ts";
 import { Board, plate, write } from "./board.ts";
 
 const KEYS: [string, string][] = [["W A S D", "thrust. You glide on when you let go"], ["Q  E", "down, up"], ["Shift,  X", "boost, brake"], ["Drag", "look around"], ["Drag a host", "move it, with Shift up or down"], ["Wheel", "move closer or away"], ["Click", "what is this?"], ["Double-click", "fly there"],
-  ["N", "next problem, Shift+N the one before"], ["/", "search"], ["Home", "see everything"], ["Tab", "through the gate, and back"], ["Backspace", "back to the last place"], ["1 to 4", "lens"], ["F", "only what this host talks to"], ["C", "show everything again"], ["P", "pin the panel"], ["M", "show the others: look here"], ["H", "history: events of the last 7 days"], ["O", "play a capture, or drop one here"], ["J", "joystick"], ["Esc", "close"]];
+  ["N", "next problem, Shift+N the one before"], ["/", "search"], ["Home", "see everything"], ["Tab", "through the gate, and back"], ["Backspace", "back to the last place"], ["1 to 4", "lens"], ["F", "only what this host talks to"], ["C", "show everything again"], ["P", "pin the panel"], ["M", "show the others: look here"], ["H", "history: events of the last 7 days"], ["O", "play a capture, or drop one here"], ["B", "Bluetooth, and back"], ["J", "joystick"], ["Esc", "close"]];
 const COLORS: [string, string][] = [[INK.cyan, "all checks fine"], [INK.amber, "warning, or a slow link"], [INK.red, "critical or down, with a beacon"], [troubleInk.spike, "unusually much traffic"], [troubleInk.new, "a device that is new here"], [INK.violet, "state unknown"], ["#5a7a94", "not monitored"], ["#6b6f74", "old: its source stopped answering"]];
-const W = 1060, H = 660;
+const W = 1060, H = 690;
 
 export class Help {
   readonly board: Board;

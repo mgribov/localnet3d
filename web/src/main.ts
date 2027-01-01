@@ -9,6 +9,9 @@ import { aimLine, arcPoint, radiusOf } from "./arc.ts";
 import { INK, badColor, cableColor, personColor, personInk, kindColor, kindInk, spikeColor, staleColor, stateColor, stateInk, troubleInk } from "./colors.ts";
 import { apply, involved, isActive, only as narrow, suggest } from "./filter.ts";
 import type { Filter } from "./filter.ts";
+import { airScene } from "./air.ts";
+import type { AirScene, Note } from "./air.ts";
+import { airContent } from "./parts/air-panel.ts";
 import { Arrangement } from "./arrange.ts";
 import { aim, approach, carry, forward, look, overview, project, rayThrough, turn } from "./flight.ts";
 import { LENSES, cablesOf, plugKey, plugsOf } from "./lenses.ts";
@@ -86,7 +89,7 @@ function start(): void {
   const link = new Link(() => new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live`) as unknown as Socket);
   /** Tells the server which panels are open. */
   const watch = () => { if (!recorded) link.send({ type: "watch", lines: panels.filter((p) => p.subject.type === "line").map((p) => p.subject.id) }); };
-  link.onState = (c) => { connected = c; if (!c) company.lost(); dirty = true; if (c) { watch(); if (!recorded) for (const p of panels) link.send({ type: "links", host: p.subject.id }); } else if (live) { live = aged(live); if (!recorded) { scene = { ...live, places: arrangement.frame(present()) }; refresh(); } } if (!c && !scene) note.textContent = "No connection to localnet3d. Trying again ...";
+  link.onState = (c) => { connected = c; if (!c) company.lost(); dirty = true; if (c) { watch(); if (!recorded) for (const p of panels) link.send({ type: "links", host: p.subject.id }); } else if (live) { live = aged(live); if (!recorded) { scene = { ...view0(live), places: arrangement.frame(present()) }; refresh(); } } if (!c && !scene) note.textContent = "No connection to localnet3d. Trying again ...";
     // After a restart, the server has forgotten this session. Then the login page is what helps.
     if (!c) checkSession(); };
   /** A recording needs no server, so it isn't thrown away for a login. */
@@ -96,7 +99,19 @@ function start(): void {
   link.onDetail = (d) => { if (!recorded && d.detail && panels.some((p) => p.subject.id === d.line)) { details.set(d.line, d.detail); dirty = true; } };
   /** Shows a scene, from the server or from a recording. */
   const take = (s: Scene) => { const first = !scene; if (scene) follow(scene, s); scene = { ...s, places: arrangement.take(s.places, present()) }; refresh(); if (first) { note.textContent = ""; mover.jump(home()); help.showHint(); } };
-  link.onScene = (s) => { live = s; if (!recorded) take(s); };
+  /** Whether the Bluetooth view is shown, and where one was before */
+  let air = false, outside: { pose: Pose; far: boolean } | undefined;
+  const view0 = (s: Scene): Scene => (air ? airScene(s) : s), hears = () => !!live?.ears.length;
+  function setAir(on: boolean): void {
+    if (on === air || recorded || loading || !live || (on && !hears())) return;
+    const before = { pose: mover.pose, far };
+    if (on) outside = before;
+    air = on; far = mover.far = on ? false : outside?.far ?? false;
+    change(view0(live));
+    mover.jump(on ? home(false) : outside?.pose ?? home());
+    dirty = true;
+  }
+  link.onScene = (s) => { live = s; if (!recorded) { if (air && !s.ears.length) setAir(false); else take(view0(s)); } };
 
   // What happened. The last visit is when this browser last had the page open.
   let events: Happening[] = [];
@@ -145,7 +160,7 @@ function start(): void {
     const inHand = drag?.host && drag.moved ? drag.host : grip?.carried ? grip.thing!.id : undefined;
     if (inHand) putAway = { host: inHand, until: now + 0.6 }; else if (putAway && now > putAway.until) putAway = undefined;
     const mineNow = putAway?.host, at = mineNow && scene?.places[mineNow];
-    const mine: Mine = { room: recorded && play ? `pcap ${finger || `being read by ${company.you}`}` : "", at: mover.pose.at, yaw: mover.pose.yaw, pitch: mover.pose.pitch, far, ...(selected && { sel: selected.id }), ...(at && { carry: { host: mineNow, at } }), ...(recorded && layout && { layout }) };
+    const mine: Mine = { room: air ? "bluetooth" : recorded && play ? `pcap ${finger || `being read by ${company.you}`}` : "", at: mover.pose.at, yaw: mover.pose.yaw, pitch: mover.pose.pitch, far, ...(selected && { sel: selected.id }), ...(at && { carry: { host: mineNow, at } }), ...(recorded && layout && { layout }) };
     const say = company.say(mine, recorded && play && finger ? shared.present(play.player) : undefined, document.hidden, now);
     if (say) link.send({ type: "me", ...say });
     const near = company.near(now);
@@ -185,7 +200,7 @@ function start(): void {
   let profile: Profile = NOBODY, asked: ((p: Profile) => void) | undefined;
   link.onProfile = (p) => { profile = p; if (again) { again = false; play?.again(p); } asked?.(p); asked = undefined; };
   const closePanels = () => { names.clear(); selected = undefined; for (const p of panels) p.dispose(); panels = []; details.clear(); lastLines.clear(); listed = {}; };
-  const EMPTY: Scene = { at: 0, hosts: {}, tunnels: {}, ports: {}, places: {}, troubles: [], layers: [], groups: [], shapes: USUAL };
+  const EMPTY: Scene = { at: 0, hosts: {}, tunnels: {}, ports: {}, places: {}, troubles: [], ears: [], nearby: {}, layers: [], groups: [], shapes: USUAL };
   /** Between live and a recording: whatever belongs to one of them only is put away. The view stays. */
   function change(to: Scene): void {
     trouble = undefined; pointed = undefined; arriving = undefined; reached = undefined; closePanels(); setFilter({});
@@ -221,7 +236,7 @@ function start(): void {
       loading?.end();
       const desk = new Worker(new URL("./playback/worker.ts", import.meta.url), { type: "module" }) as unknown as Desk, own: Playback = new Playback(file, p, desk, {
         scene(s, open, found, packets) {
-          if (own === loading) { play?.end(); play = own; loading = undefined; recorded = true; change(s); recognize(); }
+          if (own === loading) { air = false; play?.end(); play = own; loading = undefined; recorded = true; change(s); recognize(); }
           if (own !== play) return;
           for (const id of open) { const d = found[id]; if (d) details.set(id, d); else details.delete(id); } // nothing from another moment
           listed = packets;
@@ -278,7 +293,7 @@ function start(): void {
     setSide(there);
   }
   const setSide = (there: boolean) => { mover.far = there; if (far !== there) { far = there; refresh(); } };
-  const cross = () => { const there = !far; flyTo(lastPose[there ? "there" : "here"] ?? home(there), there); };
+  const cross = () => { if (air) return; const there = !far; flyTo(lastPose[there ? "there" : "here"] ?? home(there), there); };
 
   /** A host may turn out to be another one, which changes its id. Panels go along. */
   function follow(before: Scene, after: Scene): void {
@@ -342,6 +357,7 @@ function start(): void {
   /** The next problem, or the one before. Those of a source have no place, and are only named. */
   let reached: Happening | undefined;
   const next = (step: 1 | -1 = 1) => {
+    setAir(false); // problems are on the network
     if (recorded && play) { // in a recording, the next one in time
       const on = play.events.filter((e) => !e.over), t = play.player.t, at = reached && reached.at === t ? on.indexOf(reached) : -1; // several can fall on one moment
       const e = at >= 0 ? on[(at + step + on.length) % on.length] : step > 0 ? on.find((x) => x.at > t + 1) ?? on[0] : [...on].reverse().find((x) => x.at < t - 1) ?? on.at(-1);
@@ -417,19 +433,19 @@ function start(): void {
     const away = (h: Host) => back(h) || beyond(h) !== far;
     field.update(shown.map((s) => s.h), now.places, new Set(now.troubles.flatMap((t) => (t.type === "link" && t.host ? [t.host] : []))), away, plugs.map((p) => ({ at: p.at, color: p.stale ? staleColor : kindColor[p.kind] })), new Set(now.troubles.flatMap((t) => (t.type === "new" && t.host ? [t.host] : []))));
     owners = Object.entries(now.places).filter(([id]) => id.startsWith(OWNER)).flatMap(([id, at]) => { const n = shown.filter((s) => beyond(s.h) && !now.places[MOVED + s.h.id] && Math.hypot(s.at[0] - at[0], s.at[2] - at[2]) < 26); return n.length ? [{ name: id.slice(OWNER.length), at, n: n.length, high: Math.max(...n.map((s) => s.at[1])) }] : []; }).sort((a, b) => b.n - a.n);
-    const discs = discsOf(now.places);
-    crowds = discs.flatMap((d) => {
+    const discs = discsOf(now.places), notes = (now as Partial<AirScene>).notes;
+    crowds = notes ?? discs.flatMap((d) => {
       const there = shown.filter((s) => s.h.shape === d.shape && s.h.group === d.group && inside(s.at, d)), twice = discs.some((x) => x.shape === d.shape && x.group !== d.group);
       return there.length ? [{ n: there.length, key: `${d.shape} ${d.n} ${d.group}`, text: `${crowdText(there.map((s) => s.h.kind))}${twice ? ` (${d.group})` : ""}`, at: [d.at[0], d.at[1] - 4, d.at[2]] as Place, radius: reach(d.room) - 0.8 }] : [];
     });
-    field.ground(crowds, far ? 0.3 : 1);
+    field.ground(crowds.filter((c) => c.radius > 0), far ? 0.3 : 1);
     mapDots();
     relabel();
     dirty = true;
   }
   /** from where the names were chosen last */
   let labeled: Place = [0, 0, 0];
-  let spiking = new Set<string>(), farPassing: Line[] = [], owners: { name: string; at: Place; n: number; high: number }[] = [], crowds: { key: string; text: string; n: number; at: Place; radius: number }[] = [];
+  let spiking = new Set<string>(), farPassing: Line[] = [], owners: { name: string; at: Place; n: number; high: number }[] = [], crowds: Note[] = [];
   const mapDots = () => map.update(shown.map((s) => ({ ...s, far: beyond(s.h) })), owners.filter((o) => o.name !== OTHERS).map((o) => ({ text: o.name, at: o.at })));
   let texts = new Map<string, { text: string; color: string; first: boolean }>(), held: (h: Host) => boolean = () => false;
 
@@ -501,7 +517,7 @@ function start(): void {
     const panel = panelAt(e.offsetX, e.offsetY), region = panel?.board.region(e.offsetX, e.offsetY);
     if (panel && !region && panel.isHead(e.offsetY)) drag = { x: e.offsetX, y: e.offsetY, moved: false, panel };
     else if (!over(e.offsetX, e.offsetY)) {
-      const thing = e.button === 0 ? thingAt(e.offsetX, e.offsetY) : undefined, at = thing?.type === "host" ? scene?.places[thing.id] : undefined;
+      const thing = e.button === 0 ? thingAt(e.offsetX, e.offsetY) : undefined, at = thing?.type === "host" && !air ? scene?.places[thing.id] : undefined;
       drag = { x: e.offsetX, y: e.offsetY, moved: false, ...(at && { host: thing!.id, at }) };
     }
     if (drag) canvas.setPointerCapture(e.pointerId); });
@@ -596,7 +612,7 @@ function start(): void {
     if (wish.drive.yaw || wish.drive.pitch || wish.drive.side || wish.drive.up || wish.drive.ahead) alone();
     for (const d of wish.deeds) deeds[d]();
     if (wish.trigger === "down") { const who = personAt(stage.width() / 2, stage.height() / 2); if (who !== undefined) { flyToPerson(who); return stickBoard.aim(true, true); } }
-    if (wish.trigger === "down") { const thing = ahead(), at = thing?.type === "host" ? scene?.places[thing.id] : undefined; grip = { thing, since: now, far: at ? Math.hypot(...at.map((v, i) => v - mover.pose.at[i]!)) : 0, carried: false }; }
+    if (wish.trigger === "down") { const thing = ahead(), at = thing?.type === "host" && !air ? scene?.places[thing.id] : undefined; grip = { thing, since: now, far: at ? Math.hypot(...at.map((v, i) => v - mover.pose.at[i]!)) : 0, carried: false }; }
     if (grip?.thing?.type === "host" && grip.far && wish.trigger === "held" && now - grip.since > 0.35) {
       // It hangs in front of whoever holds it, and goes where they look.
       const h = scene?.hosts[grip.thing.id], f = forward(mover.pose);
@@ -623,7 +639,7 @@ function start(): void {
     }
     if (mover.key(e.code, true)) { if (!e.code.startsWith("Shift")) alone(); if (mover.drive) steering = present(); return e.preventDefault(); }
     const act: Record<string, () => void> = {
-      Escape: () => { if (drag?.host && drag.moved) letGo(); else if (help.board.visible) help.board.hide(); else if (stickBoard.board.visible) stickBoard.board.hide(); else select(undefined); }, j: () => stickBoard.toggle(), m: () => markHere(), Home: () => flyTo(home(), far), Backspace: () => { mover.back(places(), GATE_AT); setSide(mover.far); }, Tab: cross,
+      Escape: () => { if (drag?.host && drag.moved) letGo(); else if (help.board.visible) help.board.hide(); else if (stickBoard.board.visible) stickBoard.board.hide(); else select(undefined); }, j: () => stickBoard.toggle(), m: () => markHere(), b: () => setAir(!air), Home: () => flyTo(home(), far), Backspace: () => { mover.back(places(), GATE_AT); setSide(mover.far); }, Tab: cross,
       n: () => next(1), N: () => next(-1), "/": () => search.start(), "?": () => help.toggle(scene?.shapes),
       o: () => chooser.click(), h: () => { log.open = !log.open; dirty = true; },
       f: () => { if (selected?.type === "host") only(filter.host === selected.id ? undefined : selected.id); }, c: () => setFilter({}), p: () => { const p = panels.find((x) => same(x.subject, selected)); if (p) pin(p); },
@@ -677,13 +693,14 @@ function start(): void {
       labels.frame();
       if (dirty) {
         dirty = false;
-        strip.update(scene, connected, trouble, () => next(1), recorded && play ? clockText(play.player.t) : undefined);
+        strip.update(air && live ? live : scene, connected, trouble, () => next(1), recorded && play ? clockText(play.player.t) : undefined);
         peopleBoard.update(company, following, recorded && finger && company.near(present()).length ? shared.on : undefined, recorded, { fly: flyToPerson, follow: follow1, rename, time: () => { shared.on = !shared.on; if (shared.on) shared.forget(); dirty = true; }, fold: () => { peopleBoard.open = !peopleBoard.open; dirty = true; } });
-        side.update(scene, lines, far ? farPassing.length : passing.length - farPassing.length, lens, filter, { lens: setLens, filter: setFilter, fold: () => { side.open = !side.open; dirty = true; }, arrange });
+        side.update(scene, lines, far ? farPassing.length : passing.length - farPassing.length, lens, filter, { lens: setLens, filter: setFilter, fold: () => { side.open = !side.open; dirty = true; }, arrange, air: () => setAir(!air) }, air);
         log.update(recorded && play ? play.events : events, lastVisit, recorded && play ? play.player.t : undefined, scene.at, revisit, () => { log.open = !log.open; dirty = true; });
         for (const p of panels) {
           const { type, id } = p.subject, h = type === "host" ? scene.hosts[id] : undefined, l = lines.find((x) => x.id === id) ?? farLines.find((x) => x.id === id), last = l ?? lastLines.get(id);
-          if (h) p.update(hostContent(h, scene, lines, act, filter.host === id), () => pin(p), () => close(p));
+          if (h && air && live) p.update(airContent(h, live, (host) => { setAir(false); visit(host); }), () => pin(p), () => close(p));
+          else if (h) p.update(hostContent(h, scene, lines, act, filter.host === id), () => pin(p), () => close(p));
           else if (id === GATE) p.update(gateContent(lines, scene, act), () => pin(p), () => close(p));
           else if (last) p.update(lineContent(last, details.get(id), scene, !l, act, names, recorded ? { list: listed[id] ?? [], copied } : undefined), () => pin(p), () => close(p));
         }
@@ -702,7 +719,7 @@ function start(): void {
   // For tests, and for a look from the browser's console.
   Object.assign(window, { l3d: {
     get scene() { return scene; }, get selected() { return selected && (selected.type === "host" ? scene?.hosts[selected.id]?.label : selected.id); },
-    get lines() { return passing.filter((l) => l.a !== GATE); }, get farLines() { return farPassing; }, get far() { return far; }, button: () => side.button, get joystick() { return { cross: stickBoard.cross.visible, board: stickBoard.board.visible, regions: stickBoard.board.regions.map((r) => ({ x: stickBoard.board.x + r.x + r.w / 2, y: stickBoard.board.y + r.y + r.h / 2 })) }; }, get pointed() { return pointed; }, get company() { return { you: company.you, room: finger, layout, following, shared: shared.on, board: { x: peopleBoard.board.x, y: peopleBoard.board.y, w: peopleBoard.board.w, h: peopleBoard.board.visible ? peopleBoard.board.h : 0 }, near: company.near(present()).map((o) => ({ id: o.id, name: o.p.name, state: o.p.state, sel: o.p.sel, far: o.p.far, at: o.pose.at })), others: [...company.others.values()].map((o) => o.person), marks: company.marks(present()) }; }, name: (n: string) => { company.name = n; }, fly: (at: Place, to: Place) => mover.jump(look(at, to)), get crowds() { return crowds.map((c) => c.text); }, get owners() { return owners.map((o) => [o.name, o.n]); }, get lens() { return lens; }, get filter() { return filter; }, get panels() { return panels.map((p) => ({ ...p.subject, pinned: p.pinned, x: p.board.x, y: p.board.y })); }, detail: (id: string) => details.get(id),
+    get lines() { return passing.filter((l) => l.a !== GATE); }, get farLines() { return farPassing; }, get far() { return far; }, button: () => side.button, get joystick() { return { cross: stickBoard.cross.visible, board: stickBoard.board.visible, regions: stickBoard.board.regions.map((r) => ({ x: stickBoard.board.x + r.x + r.w / 2, y: stickBoard.board.y + r.y + r.h / 2 })) }; }, get pointed() { return pointed; }, get air() { return air; }, airButton: () => side.airButton, get company() { return { you: company.you, room: finger, layout, following, shared: shared.on, board: { x: peopleBoard.board.x, y: peopleBoard.board.y, w: peopleBoard.board.w, h: peopleBoard.board.visible ? peopleBoard.board.h : 0 }, near: company.near(present()).map((o) => ({ id: o.id, name: o.p.name, state: o.p.state, sel: o.p.sel, far: o.p.far, at: o.pose.at })), others: [...company.others.values()].map((o) => o.person), marks: company.marks(present()) }; }, name: (n: string) => { company.name = n; }, fly: (at: Place, to: Place) => mover.jump(look(at, to)), get crowds() { return crowds.map((c) => c.text); }, get owners() { return owners.map((o) => [o.name, o.n]); }, get lens() { return lens; }, get filter() { return filter; }, get panels() { return panels.map((p) => ({ ...p.subject, pinned: p.pinned, x: p.board.x, y: p.board.y })); }, detail: (id: string) => details.get(id),
     lineAt: (id: string) => { const d = drawn.find((x) => x.id === id); return d && [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.9, 0.95].map((t) => project(view(), arcPoint(d.from, d.to, t))).find((p) => p.front && p.x > 0 && p.y > 0 && p.x < stage.width() && p.y < stage.height() && thingAt(p.x, p.y)?.id === id && !over(p.x, p.y)); }, get pose() { return mover.pose; }, get flying() { return mover.flying; },
     stats: () => ({ fps: engine.getFps(), draws: counter.drawCallsCounter.current, labels: labels.shown, hosts: shown.length, tunnels: tunnels.count }),
     screen: (label: string) => { const s = shown.find((x) => x.h.label === label); return s && project(view(), s.at); },

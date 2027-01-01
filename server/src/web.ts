@@ -14,9 +14,9 @@ import { Differ, isEmpty } from "../../engine/src/scene.ts";
 import { ownNames } from "./certificate.ts";
 import { Login } from "./login.ts";
 import { Together } from "./together.ts";
-import { realAddress } from "./visitors.ts";
+import { atHome, realAddress } from "./visitors.ts";
 import type { Scene } from "../../engine/src/scene.ts";
-import type { Runner } from "./runner.ts";
+import { Runner } from "./runner.ts";
 import type { Settings } from "./settings.ts";
 
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".wasm": "application/wasm" };
@@ -97,10 +97,11 @@ export function startWeb({ runner, page, folder, demo = false, tls, patience = 3
 
   const together = page.together ? new Together() : undefined;
   sockets.on("connection", (ws: WebSocket, q: IncomingMessage) => {
+    const all = page.bluetooth || atHome(q.socket.remoteAddress, q.headers["x-real-ip"], q.headers.origin, runner.visitors.local), sceneNow = () => (all ? runner.scene() : Runner.indoors(runner.scene()));
     const gone = runner.visitors.join(realAddress(q.socket.remoteAddress, q.headers["x-real-ip"]));
     let differ = new Differ(), behind = false, sent = 0, watched: string[] = [], told = 0;
     const said = new Map<string, string>();
-    const whole = () => { const scene = runner.scene(); differ = new Differ(); differ.next(scene); sent = Date.now(); ws.send(JSON.stringify({ type: "scene", scene })); };
+    const whole = () => { const scene = sceneNow(); differ = new Differ(); differ.next(scene); sent = Date.now(); ws.send(JSON.stringify({ type: "scene", scene })); };
     whole();
     const member = together?.join((m) => ws.send(JSON.stringify(m)), () => ws.bufferedAmount > 1e6);
     let shown = 0;
@@ -116,7 +117,7 @@ export function startWeb({ runner, page, folder, demo = false, tls, patience = 3
       // A page that can't keep up, or sleeps, gets the present later instead of every change in between.
       if (ws.bufferedAmount > 2e6) { behind = true; return; }
       if (behind) { behind = false; return whole(); }
-      const scene = runner.scene(), change = differ.next(scene);
+      const scene = sceneNow(), change = differ.next(scene);
       // Also without news, so that the page can tell a quiet network from a dead connection.
       if (!isEmpty(change) || Date.now() - sent >= 2000) { sent = Date.now(); ws.send(JSON.stringify(change)); }
       news();

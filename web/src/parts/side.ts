@@ -31,11 +31,14 @@ export class Side {
   /** what it covers of the width, in pixels */
   get width(): number { return this.open ? W + 14 : 0; }
 
-  update(scene: Scene, all: Line[], left: number, lens: Lens, filter: Filter, set: { lens(l: Lens): void; filter(f: Filter): void; fold(): void; arrange(): void }): void {
+  get airButton(): { x: number; y: number } | undefined { const r = this.board.regions.find((x) => x.tip === "air"); return r && { x: this.board.x + r.x + r.w / 2, y: this.board.y + r.y + r.h / 2 }; }
+
+  update(scene: Scene, all: Line[], left: number, lens: Lens, filter: Filter, set: { lens(l: Lens): void; filter(f: Filter): void; fold(): void; arrange(): void; /** to the Bluetooth view, or back */ air(): void }, air = false): void {
     const kinds = new Map<Kind, number>(), fresh = new Set<Kind>();
     for (const l of all) for (const p of l.parts) { kinds.set(p.kind, (kinds.get(p.kind) ?? 0) + (l.stale ? 0 : p.ab + p.ba)); if (!l.stale) fresh.add(p.kind); }
     const groups = [...scene.groups, INTERNET], note = this.note(scene, lens), high = this.stage.height();
-    const look = JSON.stringify([[...kinds].map(([k, r]) => [k, speedText(r), fresh.has(k)]), this.scroll, left, lens, filter, words(filter, scene), groups, note, high, this.open]);
+    if (air) return this.inAir(scene, set);
+    const heard = Object.keys(scene.nearby).length, look = JSON.stringify([scene.ears.length, heard, [...kinds].map(([k, r]) => [k, speedText(r), fresh.has(k)]), this.scroll, left, lens, filter, words(filter, scene), groups, note, high, this.open]);
     if (look === this.look) return;
     this.look = look;
     if (!this.open) {
@@ -78,6 +81,12 @@ export class Side {
         y += 24;
         LEAST.forEach(([min, text], i) => { const at = 14 + i * 56; if (filter.min === min) lit(at - 5, 46, 23); write(g, text, at, y, { size: 14, color: filter.min === min ? INK.cyan : INK.text }); regions.push({ x: at - 5, y: y - 17, w: 46, h: 23, act: () => set.filter({ ...filter, min }) }); });
       }
+      if (scene.ears.length) {
+        y += 38;
+        g.strokeStyle = INK.line; g.lineWidth = 1; g.strokeRect(12.5, y - 19.5, W - 25, 28);
+        write(g, `Bluetooth nearby, ${heard}`, W / 2, y, { size: 14, align: "center" });
+        regions.push({ x: 12, y: y - 20, w: W - 24, h: 29, tip: "air", act: set.air });
+      }
       y += 38;
       g.strokeStyle = INK.line; g.lineWidth = 1; g.strokeRect(12.5, y - 19.5, W - 25, 28);
       write(g, "Default host arrangement", W / 2, y, { size: 14, align: "center" });
@@ -109,6 +118,25 @@ export class Side {
       if (this.most) { g.fillStyle = INK.line; g.fillRect(W - 5, 4 + (this.scroll / full) * (h - 8), 3, (h / full) * (h - 8)); }
       return [...foot(g, h).regions, ...top];
     });
+    this.board.move(12, 90);
+  }
+
+  /** Of the Bluetooth view: who listens, what the picture means, and the way back. */
+  private inAir(scene: Scene, set: { air(): void }): void {
+    const near = Object.values(scene.nearby), look = JSON.stringify(["air", scene.ears, near.length, near.map((n) => n.heard[0]?.ear)]);
+    if (look === this.look) return;
+    this.look = look;
+    const draw = (g: CanvasRenderingContext2D): { h: number; regions: Region[] } => {
+      let y = 26;
+      write(g, "Bluetooth nearby", 14, y, { weight: 600, color: INK.cyan });
+      for (const e of scene.ears) { y += 25; write(g, e.title, 14, y, { size: 14, color: e.stale ? INK.gray : INK.text, wide: 130 }); write(g, e.stale ? "stopped" : `hears ${near.filter((n) => n.heard.some((h) => h.ear === e.id)).length}`, W - 14, y, { size: 13, color: INK.dim, align: "right" }); }
+      y += 12;
+      for (const l of wrap(g, "Closer means a stronger signal, which is no distance in meters. Phones change their address every few minutes and then look new. Connections between devices can't be heard. Nothing of this is stored.", W - 28, 13)) { y += 17; write(g, l, 14, y, { size: 13, color: INK.dim }); }
+      y += 36; g.strokeStyle = INK.line; g.lineWidth = 1; g.strokeRect(12.5, y - 19.5, W - 25, 28); write(g, "Back to the network", W / 2, y, { size: 14, align: "center" });
+      return { h: y + 22, regions: [{ x: 12, y: y - 20, w: W - 24, h: 29, tip: "air", act: set.air }] };
+    };
+    const { h } = draw(document.createElement("canvas").getContext("2d")!);
+    this.board.paint(W, h, (g) => { plate(g, W, h); return draw(g).regions; });
     this.board.move(12, 90);
   }
 

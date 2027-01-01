@@ -21,7 +21,7 @@ const registries = async (t: Talk) => { const [devices, entities, areas] = await
 export default defineInput<Settings>({
   type: "homeassistant",
   title: "Home Assistant",
-  provides: ["about"],
+  provides: ["about", "nearby"],
   mode: "live",
   staleAfter: 60_000,
   settings: settings as unknown as z.ZodType<Settings>,
@@ -48,7 +48,7 @@ export default defineInput<Settings>({
       const t = await Talk.open(s.url, s.token);
       try {
         const home = await registries(t), facts = abouts({ ...home, states: (await t.ask("get_states")) as Home["states"] }, "test", Date.now());
-        return { ok: true, text: `knows ${home.devices.length} devices, and ${new Set(facts.map((f) => f.id.split(" ")[0])).size} of them can be recognized on a network` };
+        return { ok: true, text: `knows ${home.devices.length} devices, and ${new Set(facts.flatMap((f) => (f.fact === "about" ? [f.id.split(" ")[0]] : []))).size} of them can be recognized on a network` };
       } finally { t.close(); }
     },
   },

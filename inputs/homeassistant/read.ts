@@ -3,7 +3,7 @@
  * places on a map and what somebody watches stay there, because several people may look at the same page.
  */
 import { isOneMac, isV6, toNumber } from "../../engine/src/addresses.ts";
-import type { AboutFact, HostKind } from "../../engine/src/facts.ts";
+import type { AboutFact, HostKind, NearbyFact } from "../../engine/src/facts.ts";
 import { clean } from "../../engine/src/text.ts";
 
 export interface Device { id: string; name?: string | null; name_by_user?: string | null; manufacturer?: string | null; model?: string | null; sw_version?: string | null; area_id?: string | null; connections?: [string, string][]; identifiers?: string[][]; configuration_url?: string | null; disabled_by?: string | null; entry_type?: string | null }
@@ -23,14 +23,16 @@ const text = (x: unknown, most = 60) => (typeof x === "string" || typeof x === "
 const domain = (id: string) => id.slice(0, id.indexOf("."));
 const number = (s: string) => { const v = Number(s); return s.trim() !== "" && Number.isFinite(v) ? String(Math.round(v * 10) / 10) : undefined; };
 
-export function abouts(home: Home, source: string, at: number): AboutFact[] {
-  const rooms = new Map(list<Area>(home.areas).map((a) => [a.area_id, text(a.name)])), states = new Map(list<State>(home.states).map((s) => [s.entity_id, s])), owned = new Map<string, Entity[]>(), facts: AboutFact[] = [];
+export function abouts(home: Home, source: string, at: number): (AboutFact | NearbyFact)[] {
+  const rooms = new Map(list<Area>(home.areas).map((a) => [a.area_id, text(a.name)])), states = new Map(list<State>(home.states).map((s) => [s.entity_id, s])), owned = new Map<string, Entity[]>(), facts: (AboutFact | NearbyFact)[] = [];
   for (const e of list<Entity>(home.entities)) if (e.device_id && typeof e.entity_id === "string" && !e.disabled_by) owned.set(e.device_id, [...(owned.get(e.device_id) ?? []), e]);
   for (const d of list<Device>(home.devices)) {
     if (typeof d.id !== "string" || d.disabled_by || d.entry_type === "service") continue;
     const entities = owned.get(d.id) ?? [], alias = [...new Set(list<string[]>(d.identifiers).flatMap(([kind, id]) => { const m = kind === "matter" && /^deviceid_([0-9a-f]{16}-[0-9a-f]{16})/i.exec(String(id)); return m ? [`matter:${m[1]!.toLowerCase()}`] : []; }))].slice(0, 12);
     const macs = [...new Set(list<[string, string]>(d.connections).flatMap(([kind, v]) => { const m = String(v).toLowerCase().replaceAll("-", ":"); return kind === "mac" && /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(m) && isOneMac(m) ? [m] : []; }))].slice(0, 4), address = addressOf(d, entities, states);
-    if (!alias.length && !macs.length && !address) continue; // behind a hub, or not on the network at all
+    // Its own adapters are devices, too, but nothing that is heard.
+    const air = /^hci\d/.test(d.name ?? "") ? undefined : list<[string, string]>(d.connections).map(([kind, v]) => (kind === "bluetooth" ? String(v).toLowerCase() : "")).find((m) => /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(m));
+    if (!alias.length && !macs.length && !address && !air) continue; // behind a hub, or not on the network at all
 
     const values: { name: string; value: string; rank: number }[] = [], live: State[] = [];
     let version = text(d.sw_version, 40), update: string | undefined;
@@ -55,6 +57,11 @@ export function abouts(home: Home, source: string, at: number): AboutFact[] {
     const phone = list<string[]>(d.identifiers).some(([k]) => k === "mobile_app"), printer = entities.some((e) => e.platform === "ipp"), kind = phone ? "phone" : printer ? "printer" : is?.[1];
     const fact: AboutFact = { fact: "about", source, at, id: d.id.slice(0, 80), ...(alias.length && { alias }), ...(address && { address }), ...(name && { name }), ...(given && { given: true }), ...(kind && { kind, why: `Home Assistant has it as a ${phone ? "phone" : printer ? "printer" : is![2]}` }),
       ...(maker && { maker }), ...(model && { model }), ...(room && { room }), ...(version && { version }), ...(update && { update }), ...(away !== undefined && { away: Math.min(away, at) }), values: values.sort((a, b) => a.rank - b.rank).slice(0, 12).map(({ name, value }) => ({ name, value })) };
+    if (air && away === undefined && live.length) {
+      const signal = entities.map((e) => states.get(e.entity_id)).find((x) => x?.attributes?.device_class === "signal_strength" && Number(x.state) < 0), rssi = signal ? Number(signal.state) : undefined;
+      facts.push({ fact: "nearby", source, at, ear: "Home Assistant", address: air, kind: "sensor", ...(rssi !== undefined && rssi >= -127 && { rssi }), ...(name && { name }), ...(maker && { maker }), ...(model && { model }), ...(room && { room }), values: fact.values });
+    }
+    if (!alias.length && !macs.length && !address) continue;
     if (macs.length) macs.forEach((mac, i) => facts.push({ ...fact, ...(i && { id: `${fact.id} ${i}` }), mac })); else facts.push(fact);
   }
   return facts;

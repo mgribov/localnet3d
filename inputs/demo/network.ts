@@ -1,4 +1,5 @@
 /** A made-up network. The same seed and time always give the same facts. */
+import type { NearKind } from "../../engine/src/nearby.ts";
 import type { Fact, HostKind, State } from "../../engine/src/facts.ts";
 
 /** A small random number generator, seeded with a text. */
@@ -83,6 +84,13 @@ export class DemoNetwork {
   about(source: string, at: number): Fact[] {
     return this.boxes.filter((b) => /^(plug|lamp)-/.test(b.name)).map((b, i): Fact => ({ fact: "about", source, at, id: b.name, address: b.address, room: ["Office", "Kitchen", "Hall"][i % 3]!, model: b.name.startsWith("plug") ? "P1" : "L5", version: "1.0.2", ...(i === 0 && { update: "1.1.0" }),
       values: b.name.startsWith("plug") ? [{ name: "Switch", value: "on" }, { name: "Power", value: `${40 + i * 7} W` }, { name: "Energy today", value: "0.3 kWh" }] : [{ name: "Light", value: i % 2 ? "off" : "on, 60%" }] }));
+  }
+
+  /** What a Bluetooth adapter in the office and one in the hall could hear. */
+  nearby(source: string, at: number): Fact[] {
+    const wave = (n: number) => Math.round(3 * Math.sin(at / 9000 + n)), mac = (n: number) => `02:00:5e:00:54:${n.toString(16).padStart(2, "0")}`;
+    const all: [string | undefined, string | undefined, NearKind, number, number?][] = [["thermometer", "Maker", "sensor", -48], ["livingroom-tv", undefined, "media", -63, -80], [undefined, "Apple", "tracker", -58], [undefined, "Apple", "unknown", -66], [undefined, "Apple", "unknown", -82], [undefined, "Google", "phone", -71], ["LE headphones", "Maker", "audio", -55], ["band 7", "Maker", "wearable", -77, -60], [undefined, undefined, "unknown", -91], [undefined, "Samsung", "tracker", -88], ["keyboard K1", "Maker", "input", -42]];
+    return all.flatMap(([name, maker, kind, office, hall], i) => ([["office", office], ["hall", hall]] as const).flatMap(([ear, rssi]): Fact[] => (rssi === undefined ? [] : [{ fact: "nearby", source, at, ear, address: mac(i), changing: !name, rssi: rssi + wave(i), kind, ...(name && { name }), ...(maker && { maker }), ...(kind === "sensor" && { values: [{ name: "Temperature", value: "21.4 °C" }] }) }])));
   }
 
   traffic(source: string, at: number): Fact[] {

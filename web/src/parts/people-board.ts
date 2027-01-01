@@ -18,7 +18,7 @@ export class PeopleBoard {
 
   /** `shared` is whether the moment of a recording is one for all, if there is one. */
   update(c: Company, following: number | undefined, shared: boolean | undefined, recorded: boolean, ways: Ways): void {
-    const others = [...c.others.values()].sort((a, b) => a.id - b.id), note = (p: Person) => (!isNear(p) ? (p.elsewhere === "live" ? "in the live view" : recorded ? "in another recording" : "in a recording") : p.state === "away" ? "away" : "");
+    const others = [...c.others.values()].sort((a, b) => a.id - b.id), note = (p: Person) => (!isNear(p) ? (p.elsewhere === "live" ? "on the network" : p.elsewhere === "bluetooth" ? "at Bluetooth" : recorded ? "in another recording" : "in a recording") : p.state === "away" ? "away" : "");
     if ((!others.length && !c.full) || this.stage.width() < 700) { this.look = ""; return this.board.hide(); }
     const look = JSON.stringify([others.map((o) => [o.id, o.person.name, note(o.person)]), c.you, c.name, c.full, this.open, following, shared, this.stage.width()]);
     if (look === this.look) return;
